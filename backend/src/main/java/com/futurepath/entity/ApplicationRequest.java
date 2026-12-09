@@ -1,0 +1,110 @@
+package com.futurepath.entity;
+
+import jakarta.persistence.*;
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.time.LocalDateTime;
+import java.math.BigDecimal;
+
+@Entity
+@Table(name = "application_requests")
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+public class ApplicationRequest {
+    
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+    
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "student_id", nullable = false)
+    private Student student;
+    
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "institution_id")
+    private Institution institution;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "service_type", nullable = false)
+    private ServiceType serviceType = ServiceType.UNIVERSITY_APPLICATION;
+
+    @Column(name = "target_institution")
+    private String targetInstitution;
+
+    @Column(name = "assistance_fee", nullable = false)
+    private BigDecimal assistanceFee = BigDecimal.ZERO;
+    
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private RequestStatus status = RequestStatus.PENDING;
+    
+    @Column(name = "course_choice_1")
+    private String courseChoice1;
+    
+    @Column(name = "course_choice_2")
+    private String courseChoice2;
+    
+    @Column(name = "course_choice_3")
+    private String courseChoice3;
+    
+    @Column(length = 2000)
+    private String studentNotes;
+    
+    @Column(length = 2000)
+    private String adminNotes;
+    
+    @Column(name = "documents_uploaded")
+    private Boolean documentsUploaded = false;
+    
+    @Column(name = "payment_received")
+    private Boolean paymentReceived = false;
+    
+    @Column(name = "admin_assigned")
+    private String adminAssigned;
+    
+    @Column(name = "submitted_to_university_at")
+    private LocalDateTime submittedToUniversityAt;
+    
+    @Column(name = "reference_number")
+    private String referenceNumber;
+    
+    @Column(name = "created_at")
+    private LocalDateTime createdAt;
+    
+    @Column(name = "updated_at")
+    private LocalDateTime updatedAt;
+    
+    @PrePersist
+    protected void onCreate() {
+        createdAt = LocalDateTime.now();
+        updatedAt = LocalDateTime.now();
+        // Generate reference number
+        referenceNumber = "FP" + System.currentTimeMillis();
+    }
+    
+    @PreUpdate
+    protected void onUpdate() {
+        updatedAt = LocalDateTime.now();
+    }
+    
+    public enum RequestStatus {
+        PENDING,              // Student submitted, waiting for admin review
+        DOCUMENTS_REQUIRED,   // Admin needs more documents
+        PAYMENT_PENDING,      // Waiting for payment
+        IN_PROGRESS,          // Admin is working on it
+        SUBMITTED,            // Submitted to university
+        COMPLETED,            // Application successful
+        REJECTED,             // Application rejected
+        CANCELLED             // Student cancelled
+    }
+
+    public enum ServiceType {
+        UNIVERSITY_APPLICATION,
+        TVET_APPLICATION,
+        NSFAS_GUIDANCE,
+        CAO_APPLICATION
+    }
+}

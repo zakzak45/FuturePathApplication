@@ -1,0 +1,3 @@
+com/futurepath/config/DataInitializerTest.class
+com/futurepath/service/ApplicationRequestServiceTest.class
+com/futurepath/exception/GlobalExceptionHandlerTest.class

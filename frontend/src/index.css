@@ -1,0 +1,70 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-dark-bg text-gray-100 font-sans;
+  }
+}
+
+@layer components {
+  .card {
+    @apply bg-dark-card rounded-lg p-6 shadow-lg border border-gray-800;
+  }
+  
+  .btn-primary {
+    @apply bg-primary-blue text-white px-6 py-3 rounded-lg font-medium hover:bg-blue-600 transition-colors duration-200;
+  }
+  
+  .btn-secondary {
+    @apply bg-dark-accent text-gray-200 px-6 py-3 rounded-lg font-medium hover:bg-opacity-80 transition-colors duration-200;
+  }
+  
+  .input-field {
+    @apply w-full bg-dark-accent border border-gray-700 rounded-lg px-4 py-3 text-gray-100 focus:outline-none focus:ring-2 focus:ring-primary-blue focus:border-transparent;
+  }
+  
+  .nav-link {
+    @apply text-gray-300 hover:text-white transition-colors duration-200;
+  }
+  
+  .badge {
+    @apply px-3 py-1 rounded-full text-xs font-medium;
+  }
+  
+  .badge-pending {
+    @apply bg-yellow-900 text-yellow-200;
+  }
+  
+  .badge-confirmed {
+    @apply bg-blue-900 text-blue-200;
+  }
+  
+  .badge-completed {
+    @apply bg-green-900 text-green-200;
+  }
+  
+  .badge-cancelled {
+    @apply bg-red-900 text-red-200;
+  }
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0A0E27;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #1E2749;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #2a3454;
+}
