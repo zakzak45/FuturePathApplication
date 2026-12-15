@@ -7,6 +7,8 @@ import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "application_requests")
@@ -26,6 +28,34 @@ public class ApplicationRequest {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "institution_id")
     private Institution institution;
+
+    @ManyToMany
+    @JoinTable(
+            name = "application_request_institutions",
+            joinColumns = @JoinColumn(name = "request_id"),
+            inverseJoinColumns = @JoinColumn(name = "institution_id"))
+    private List<Institution> institutionPreferences = new ArrayList<>();
+
+    @ManyToMany
+    @JoinTable(
+            name = "application_request_courses",
+            joinColumns = @JoinColumn(name = "request_id"),
+            inverseJoinColumns = @JoinColumn(name = "course_id"))
+    private List<InstitutionCourse> coursePreferences = new ArrayList<>();
+
+    @ManyToMany
+    @JoinTable(
+            name = "application_request_bursaries",
+            joinColumns = @JoinColumn(name = "request_id"),
+            inverseJoinColumns = @JoinColumn(name = "bursary_id"))
+    private List<Bursary> bursaryPreferences = new ArrayList<>();
+
+    @ElementCollection
+    @CollectionTable(name = "application_request_subject_marks", joinColumns = @JoinColumn(name = "request_id"))
+    private List<StudentSubjectMark> subjectMarks = new ArrayList<>();
+
+    @Column(name = "other_bursaries", length = 1000)
+    private String otherBursaries;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "service_type", nullable = false)

@@ -27,7 +27,7 @@ public class User {
     
     @NotBlank(message = "Password is required")
     @Column(nullable = false)
-    private String password; // In production, this should be hashed
+    private String password;
     
     @NotBlank(message = "Name is required")
     @Column(nullable = false)

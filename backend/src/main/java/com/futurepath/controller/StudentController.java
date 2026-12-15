@@ -1,8 +1,11 @@
 package com.futurepath.controller;
 
 import com.futurepath.dto.StudentDTO;
+import com.futurepath.security.AuthenticatedUser;
+import com.futurepath.service.AccessControlService;
 import com.futurepath.service.StudentService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -17,9 +20,13 @@ import org.springframework.web.bind.annotation.RestController;
 public class StudentController {
     
     private final StudentService studentService;
+    private final AccessControlService accessControlService;
 
     @GetMapping("/{id}")
-    public ResponseEntity<StudentDTO> getStudentById(@PathVariable Long id) {
+    public ResponseEntity<StudentDTO> getStudentById(
+            @PathVariable Long id,
+            @AuthenticationPrincipal AuthenticatedUser actor) {
+        accessControlService.requireStudentOwnerOrAdmin(id, actor);
         return ResponseEntity.ok(studentService.getStudentById(id));
     }
 }

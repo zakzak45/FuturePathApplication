@@ -2,11 +2,14 @@ package com.futurepath.controller;
 
 import com.futurepath.dto.ApplicationRequestDTO;
 import com.futurepath.entity.ApplicationRequest;
+import com.futurepath.security.AuthenticatedUser;
+import com.futurepath.service.AccessControlService;
 import com.futurepath.service.ApplicationRequestService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -19,6 +22,7 @@ import java.util.Map;
 public class ApplicationRequestController {
     
     private final ApplicationRequestService requestService;
+    private final AccessControlService accessControlService;
     
     @GetMapping
     public ResponseEntity<List<ApplicationRequestDTO>> getAllRequests() {
@@ -31,7 +35,10 @@ public class ApplicationRequestController {
     }
     
     @GetMapping("/student/{studentId}")
-    public ResponseEntity<List<ApplicationRequestDTO>> getRequestsByStudentId(@PathVariable Long studentId) {
+    public ResponseEntity<List<ApplicationRequestDTO>> getRequestsByStudentId(
+            @PathVariable Long studentId,
+            @AuthenticationPrincipal AuthenticatedUser actor) {
+        accessControlService.requireStudentOwnerOrAdmin(studentId, actor);
         return ResponseEntity.ok(requestService.getRequestsByStudentId(studentId));
     }
     
@@ -46,7 +53,10 @@ public class ApplicationRequestController {
     }
     
     @PostMapping
-    public ResponseEntity<ApplicationRequestDTO> createRequest(@Valid @RequestBody ApplicationRequestDTO dto) {
+    public ResponseEntity<ApplicationRequestDTO> createRequest(
+            @Valid @RequestBody ApplicationRequestDTO dto,
+            @AuthenticationPrincipal AuthenticatedUser actor) {
+        accessControlService.requireStudentOwner(dto.getStudentId(), actor);
         ApplicationRequestDTO created = requestService.createRequest(dto);
         return new ResponseEntity<>(created, HttpStatus.CREATED);
     }
@@ -57,6 +67,14 @@ public class ApplicationRequestController {
             @RequestParam ApplicationRequest.RequestStatus status,
             @RequestParam(required = false) String adminNotes) {
         return ResponseEntity.ok(requestService.updateRequestStatus(id, status, adminNotes));
+    }
+
+    @PatchMapping("/{id}/message")
+    public ResponseEntity<Void> sendStudentUpdate(
+            @PathVariable Long id,
+            @RequestBody Map<String, String> body) {
+        requestService.sendStudentUpdate(id, body.get("message"));
+        return ResponseEntity.noContent().build();
     }
     
     @PatchMapping("/{id}/assign-admin")

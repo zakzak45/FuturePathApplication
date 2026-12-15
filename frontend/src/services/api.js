@@ -4,9 +4,23 @@ const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080
 
 const api = axios.create({
   baseURL: API_BASE_URL,
-  headers: {
-    'Content-Type': 'application/json',
-  },
+});
+
+api.interceptors.request.use((config) => {
+  const accessToken = sessionStorage.getItem('authToken');
+  if (accessToken) {
+    config.headers.Authorization = `Bearer ${accessToken}`;
+  }
+  return config;
+});
+
+api.interceptors.response.use(undefined, (error) => {
+  if (error.response?.status === 401 && sessionStorage.getItem('authToken')) {
+    sessionStorage.removeItem('authToken');
+    localStorage.removeItem('user');
+    window.location.assign('/login');
+  }
+  return Promise.reject(error);
 });
 
 export const studentAPI = {
@@ -16,6 +30,16 @@ export const studentAPI = {
 export const authAPI = {
   login: (credentials) => api.post('/auth/login', credentials),
   register: (profile) => api.post('/auth/register', profile),
+  logout: () => api.post('/auth/logout'),
+};
+
+export const studentDocumentAPI = {
+  getAll: () => api.get('/student-documents'),
+  getByStudentId: (studentId) => api.get(`/students/${studentId}/documents`),
+  upload: (studentId, formData) => api.post(`/students/${studentId}/documents`, formData),
+  download: (documentId) => api.get(`/student-documents/${documentId}/download`, {
+    responseType: 'blob',
+  }),
 };
 
 export const applicationRequestAPI = {
@@ -25,6 +49,7 @@ export const applicationRequestAPI = {
   updateStatus: (id, status, adminNotes) => api.patch(`/application-requests/${id}/status`, null, {
     params: { status, adminNotes },
   }),
+  sendStudentUpdate: (id, message) => api.patch(`/application-requests/${id}/message`, { message }),
   assignAdmin: (id, adminName) => api.patch(`/application-requests/${id}/assign-admin`, { adminName }),
   updatePayment: (id, received) => api.patch(`/application-requests/${id}/payment`, null, {
     params: { received },
@@ -35,7 +60,23 @@ export const applicationRequestAPI = {
 };
 
 export const institutionAPI = {
+  getAll: () => api.get('/institutions'),
   getByType: (type) => api.get(`/institutions/type/${type}`),
+  create: (data) => api.post('/institutions', data),
+  update: (id, data) => api.put(`/institutions/${id}`, data),
+};
+
+export const courseAPI = {
+  getAll: () => api.get('/courses'),
+  create: (data) => api.post('/courses', data),
+  update: (id, data) => api.put(`/courses/${id}`, data),
+  delete: (id) => api.delete(`/courses/${id}`),
+};
+
+export const bursaryAPI = {
+  getAll: () => api.get('/bursaries'),
+  create: (data) => api.post('/bursaries', data),
+  delete: (id) => api.delete(`/bursaries/${id}`),
 };
 
 export default api;

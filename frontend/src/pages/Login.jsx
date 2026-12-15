@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft, GraduationCap, LogIn, UserPlus } from 'lucide-react';
 import { authAPI } from '../services/api';
+import { getAuthErrorMessage } from '../utils/authError';
 
 const emptyForm = {
   fullName: '',
@@ -32,6 +33,7 @@ const Login = () => {
 
   const handleChange = (event) => {
     setFormData((current) => ({ ...current, [event.target.name]: event.target.value }));
+    setError('');
   };
 
   const handleSubmit = async (event) => {
@@ -43,12 +45,15 @@ const Login = () => {
       const { data: user } = isLogin
         ? await authAPI.login({ email: formData.email, password: formData.password })
         : await authAPI.register(formData);
-      localStorage.setItem('user', JSON.stringify(user));
-      navigate(user.role === 'ADMIN' ? '/admin/dashboard' : '/student/dashboard', { replace: true });
+      if (!user.accessToken) {
+        throw new Error('Secure sign-in could not be established. Please try again.');
+      }
+      const { accessToken, ...userProfile } = user;
+      sessionStorage.setItem('authToken', accessToken);
+      localStorage.setItem('user', JSON.stringify(userProfile));
+      navigate(userProfile.role === 'ADMIN' ? '/admin/dashboard' : '/student/dashboard', { replace: true });
     } catch (requestError) {
-      const validationErrors = requestError.response?.data?.errors;
-      const validationMessage = validationErrors && Object.values(validationErrors).join(' ');
-      setError(validationMessage || requestError.response?.data?.message || requestError.response?.data?.error || 'We could not complete that request. Please try again.');
+      setError(getAuthErrorMessage(requestError, isLogin ? 'login' : 'register'));
     } finally {
       setLoading(false);
     }
@@ -68,7 +73,9 @@ const Login = () => {
               {isLogin ? 'Welcome back' : 'Create your student account'}
             </h1>
             <p className="mt-2 text-sm text-gray-400">
-              {isLogin ? 'Sign in to open your student or admin portal.' : 'Your profile details will be available to the FuturePath team when you submit a request.'}
+              {isLogin
+                ? 'Students and admins use this form. Your account role opens the matching portal.'
+                : 'Your profile details will be available to the FuturePath team when you submit a request.'}
             </p>
           </div>
 
@@ -157,7 +164,7 @@ const Login = () => {
 
             {!isLogin && (
               <p className="text-xs leading-5 text-amber-200/80">
-                This is a development prototype. Use test information only; secure sign-in and document upload are not implemented.
+                This is a development prototype. Use test information only; uploaded files are stored with your profile for FuturePath staff to review.
               </p>
             )}
             <button type="submit" disabled={loading} className="btn-primary flex w-full items-center justify-center gap-2 disabled:cursor-not-allowed disabled:opacity-60">
@@ -173,6 +180,11 @@ const Login = () => {
                 {isLogin ? 'Create a student account' : 'Sign in'}
               </Link>
             </p>
+            {isLogin && (
+              <p className="mt-2 text-xs text-gray-500">
+                Admin accounts are provisioned by FuturePath staff; student accounts can be created here.
+              </p>
+            )}
           </div>
 
         </div>

@@ -1,12 +1,15 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FileText, LogOut, Eye } from 'lucide-react';
-import { applicationRequestAPI } from '../services/api';
+import { Download, FileText, LogOut, Eye } from 'lucide-react';
+import { applicationRequestAPI, authAPI, studentDocumentAPI } from '../services/api';
+import { saveBlobAsFile } from '../utils/downloadFile';
 
 const AdminDashboard = () => {
   const navigate = useNavigate();
   const [user, setUser] = useState(null);
   const [requests, setRequests] = useState([]);
+  const [allStudentDocuments, setAllStudentDocuments] = useState([]);
+  const [studentDocuments, setStudentDocuments] = useState([]);
   const [filter, setFilter] = useState('ALL');
   const [selectedRequest, setSelectedRequest] = useState(null);
   const [showDetailModal, setShowDetailModal] = useState(false);
@@ -16,12 +19,13 @@ const AdminDashboard = () => {
 
   useEffect(() => {
     const userData = JSON.parse(localStorage.getItem('user'));
-    if (!userData || userData.role !== 'ADMIN') {
+    if (!userData || userData.role !== 'ADMIN' || !sessionStorage.getItem('authToken')) {
       navigate('/login');
       return;
     }
     setUser(userData);
     fetchRequests();
+    fetchAllStudentDocuments();
   }, [navigate]);
 
   const fetchRequests = async () => {
@@ -33,7 +37,20 @@ const AdminDashboard = () => {
     }
   };
 
+  const fetchAllStudentDocuments = async () => {
+    try {
+      const response = await studentDocumentAPI.getAll();
+      setAllStudentDocuments(response.data);
+    } catch (error) {
+      setError(error.response?.data?.message || 'Could not load student documents.');
+    }
+  };
+
   const handleStatusChange = async (requestId, newStatus) => {
+    if (newStatus === 'DOCUMENTS_REQUIRED' && !adminNotes.trim()) {
+      setError('List the documents needed in the student update before requesting documents.');
+      return;
+    }
     try {
       await applicationRequestAPI.updateStatus(requestId, newStatus, adminNotes || undefined);
       fetchRequests();
@@ -75,7 +92,55 @@ const AdminDashboard = () => {
     }
   };
 
-  const handleLogout = () => {
+  const handleSendStudentUpdate = () => {
+    if (!adminNotes.trim()) {
+      setError('Enter the message or information you need from the student.');
+      return;
+    }
+    applicationRequestAPI.sendStudentUpdate(selectedRequest.id, adminNotes)
+      .then(() => {
+        fetchRequests();
+        setAdminNotes('');
+        setNotice('Your message or request was sent to the student.');
+        setShowDetailModal(false);
+      })
+      .catch((requestError) => {
+        setError(requestError.response?.data?.message || 'Could not send this message to the student.');
+      });
+  };
+
+  const handleOpenRequest = async (request) => {
+    setSelectedRequest(request);
+    setStudentDocuments([]);
+    setAdminNotes(request.adminNotes || '');
+    setError('');
+    setNotice('');
+    setShowDetailModal(true);
+    try {
+      const response = await studentDocumentAPI.getByStudentId(request.studentId);
+      setStudentDocuments(response.data);
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || 'Could not load this student’s documents.');
+    }
+  };
+
+  const handleDocumentDownload = async (documentRecord) => {
+    try {
+      const response = await studentDocumentAPI.download(documentRecord.id);
+      saveBlobAsFile(response.data, documentRecord.originalFilename);
+    } catch (downloadError) {
+      setError(downloadError.response?.data?.message || 'Could not download this document.');
+    }
+  };
+
+  const handleLogout = async () => {
+    try {
+      await authAPI.logout();
+    } catch {
+      setError('Could not securely sign out. Check your connection and try again.');
+      return;
+    }
+    sessionStorage.removeItem('authToken');
     localStorage.removeItem('user');
     navigate('/login');
   };
@@ -154,6 +219,59 @@ const AdminDashboard = () => {
             <p className="text-3xl font-bold text-orange-500">{stats.pendingPayment}</p>
           </div>
         </div>
+
+        <section className="card mb-8">
+          <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 className="text-xl font-semibold">Student documents</h2>
+              <p className="mt-1 text-sm text-gray-400">Profile uploads available for the FuturePath team to review.</p>
+            </div>
+            <span className="rounded-full bg-primary-blue/10 px-3 py-1 text-xs text-blue-200">
+              {allStudentDocuments.length} uploaded
+            </span>
+          </div>
+          {allStudentDocuments.length === 0 ? (
+            <p className="rounded-lg bg-dark-accent p-4 text-sm text-gray-400">No student documents have been uploaded yet.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[640px] text-left text-sm">
+                <thead>
+                  <tr className="border-b border-gray-700 text-xs uppercase text-gray-500">
+                    <th className="px-3 py-2">Student</th>
+                    <th className="px-3 py-2">Document</th>
+                    <th className="px-3 py-2">Type</th>
+                    <th className="px-3 py-2">Uploaded</th>
+                    <th className="px-3 py-2">File</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-800">
+                  {allStudentDocuments.map((documentRecord) => (
+                    <tr key={documentRecord.id} className="text-gray-200">
+                      <td className="px-3 py-3">
+                        <p className="font-medium">{documentRecord.studentName}</p>
+                        <p className="text-xs text-gray-500">{documentRecord.studentEmail}</p>
+                      </td>
+                      <td className="max-w-56 break-all px-3 py-3">{documentRecord.originalFilename}</td>
+                      <td className="px-3 py-3 text-xs">{documentRecord.category.replaceAll('_', ' ').toLowerCase()}</td>
+                      <td className="whitespace-nowrap px-3 py-3 text-xs text-gray-400">
+                        {new Date(documentRecord.uploadedAt).toLocaleDateString()}
+                      </td>
+                      <td className="px-3 py-3">
+                        <button
+                          type="button"
+                          onClick={() => handleDocumentDownload(documentRecord)}
+                          className="inline-flex items-center gap-1 text-xs text-blue-300 hover:text-white"
+                        >
+                          <Download size={14} aria-hidden="true" /> Download
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
 
         {/* Filters */}
         <div className="flex flex-wrap gap-2 mb-6">
@@ -236,6 +354,9 @@ const AdminDashboard = () => {
                     <p className="font-medium">{request.institutionName || 'NSFAS guidance'}</p>
                     <p className="text-xs text-primary-blue">{request.serviceType?.replaceAll('_', ' ')}</p>
                     <p className="text-xs text-gray-400">{request.courseChoice1}</p>
+                    {request.institutionPreferences?.length > 0 && (
+                      <p className="mt-1 text-xs text-gray-500">Targets: {request.institutionPreferences.join(', ')}</p>
+                    )}
                   </td>
                   <td className="p-4">
                     <span className={getStatusColor(request.status)}>
@@ -280,13 +401,7 @@ const AdminDashboard = () => {
                   </td>
                   <td className="p-4">
                     <button
-                      onClick={() => {
-                        setSelectedRequest(request);
-                        setAdminNotes(request.adminNotes || '');
-                        setError('');
-                        setNotice('');
-                        setShowDetailModal(true);
-                      }}
+                      onClick={() => handleOpenRequest(request)}
                       className="text-primary-blue hover:text-blue-400"
                     >
                       <Eye size={20} />
@@ -304,7 +419,6 @@ const AdminDashboard = () => {
             </div>
           )}
         </div>
-      </div>
 
       {/* Detail Modal */}
       {showDetailModal && selectedRequest && (
@@ -344,6 +458,35 @@ const AdminDashboard = () => {
                 </div>
               </div>
 
+              <div>
+                <h3 className="font-semibold mb-3">Documents in student profile</h3>
+                <div className="bg-dark-accent p-4 rounded-lg">
+                  {studentDocuments.length === 0 ? (
+                    <p className="text-sm text-gray-400">No documents uploaded yet.</p>
+                  ) : (
+                    <ul className="space-y-2">
+                      {studentDocuments.map((documentRecord) => (
+                        <li key={documentRecord.id} className="flex items-center justify-between gap-3 rounded-lg bg-dark-bg/60 p-3">
+                          <div className="min-w-0">
+                            <p className="break-all text-sm font-medium text-gray-100">{documentRecord.originalFilename}</p>
+                            <p className="mt-1 text-xs text-gray-400">
+                              {documentRecord.category.replaceAll('_', ' ')} · {Math.ceil(documentRecord.sizeBytes / 1024)} KB
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleDocumentDownload(documentRecord)}
+                            className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs text-blue-300 hover:bg-dark-accent hover:text-white"
+                          >
+                            <Download size={14} aria-hidden="true" /> Download
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+
               {/* Course Choices */}
               {(selectedRequest.courseChoice1 || selectedRequest.courseChoice2 || selectedRequest.courseChoice3) && <div>
                 <h3 className="font-semibold mb-3">Course Choices</h3>
@@ -353,6 +496,36 @@ const AdminDashboard = () => {
                   {selectedRequest.courseChoice3 && <p>3. {selectedRequest.courseChoice3}</p>}
                 </div>
               </div>}
+
+              {(selectedRequest.institutionPreferences?.length > 0
+                || selectedRequest.coursePreferences?.length > 0
+                || selectedRequest.bursaryPreferences?.length > 0
+                || selectedRequest.subjectMarks?.length > 0
+                || selectedRequest.otherBursaries) && (
+                <div>
+                  <h3 className="font-semibold mb-3">Application preferences</h3>
+                  <div className="bg-dark-accent p-4 rounded-lg space-y-3 text-sm">
+                    {selectedRequest.institutionPreferences?.length > 0 && (
+                      <PreferenceDetail label="Universities / colleges" values={selectedRequest.institutionPreferences} />
+                    )}
+                    {selectedRequest.coursePreferences?.length > 0 && (
+                      <PreferenceDetail label="Catalog courses" values={selectedRequest.coursePreferences} />
+                    )}
+                    {(selectedRequest.bursaryPreferences?.length > 0 || selectedRequest.otherBursaries) && (
+                      <PreferenceDetail
+                        label="Other bursaries (excluding NSFAS)"
+                        values={[...(selectedRequest.bursaryPreferences || []), selectedRequest.otherBursaries].filter(Boolean)}
+                      />
+                    )}
+                    {selectedRequest.subjectMarks?.length > 0 && (
+                      <PreferenceDetail
+                        label="Subject marks supplied"
+                        values={selectedRequest.subjectMarks.map((subject) => `${subject.subjectName}: ${subject.mark}%${subject.lifeOrientation ? ' (LO)' : ''}`)}
+                      />
+                    )}
+                  </div>
+                </div>
+              )}
 
               {/* Student Notes */}
               {selectedRequest.studentNotes && (
@@ -366,15 +539,25 @@ const AdminDashboard = () => {
 
               {/* Admin Notes */}
               <div>
-                <h3 className="font-semibold mb-3">Admin Notes</h3>
+                <h3 className="font-semibold mb-3">Message or request for student</h3>
                 <textarea
                   value={adminNotes}
                   onChange={(e) => setAdminNotes(e.target.value)}
                   className="input-field"
                   rows="3"
-                  placeholder="Add notes for the student..."
+                  maxLength={2000}
+                  placeholder="Request a document, ask for more information, or send another update."
                 />
               </div>
+
+              <button
+                type="button"
+                onClick={handleSendStudentUpdate}
+                disabled={!adminNotes.trim()}
+                className="btn-primary w-full text-sm disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Send update / request
+              </button>
 
               {/* Update Status */}
               <div>
@@ -382,6 +565,7 @@ const AdminDashboard = () => {
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     onClick={() => handleStatusChange(selectedRequest.id, 'DOCUMENTS_REQUIRED')}
+                    disabled={!adminNotes.trim()}
                     className="btn-secondary text-sm"
                   >
                     Request Documents
@@ -422,6 +606,7 @@ const AdminDashboard = () => {
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 };
@@ -430,6 +615,13 @@ const DetailField = ({ label, value }) => (
   <div>
     <dt className="text-xs text-gray-400">{label}</dt>
     <dd className="mt-0.5 break-words text-sm text-gray-100">{value || 'Not provided'}</dd>
+  </div>
+);
+
+const PreferenceDetail = ({ label, values }) => (
+  <div>
+    <p className="text-xs text-gray-400">{label}</p>
+    <p className="mt-1 text-gray-100">{values.join(' · ')}</p>
   </div>
 );
 

@@ -3,6 +3,8 @@ package com.futurepath.dto;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 
+import java.time.LocalDateTime;
+
 @Data
 @AllArgsConstructor
 public class AuthResponseDTO {
@@ -12,4 +14,6 @@ public class AuthResponseDTO {
     private String name;
     private String role;
     private Long studentId;
+    private String accessToken;
+    private LocalDateTime expiresAt;
 }

@@ -1,6 +1,10 @@
 spring:
   application:
     name: futurepath-backend
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 11MB
   
   datasource:
     url: "jdbc:${DATABASE_URL:h2:mem:futurePathDb}"
@@ -26,7 +30,7 @@ server:
 
 # CORS configuration
 cors:
-  allowed-origins: http://localhost:3000,http://localhost:5173
+  allowed-origins: http://localhost:3000,http://localhost:5173,http://127.0.0.1:3000,http://127.0.0.1:5173
   allowed-methods: GET,POST,PUT,PATCH,DELETE,OPTIONS
   allowed-headers: "*"
   allow-credentials: true

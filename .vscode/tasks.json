@@ -1,0 +1,15 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "FuturePath Backend (configured env)",
+			"type": "shell",
+			"command": "bash",
+			"args": [
+				"./start-backend.sh"
+			],
+			"isBackground": true,
+			"problemMatcher": []
+		}
+	]
+}

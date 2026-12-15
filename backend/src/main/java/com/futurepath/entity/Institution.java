@@ -6,6 +6,9 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.ArrayList;
+import java.util.List;
+
 @Entity
 @Table(name = "institutions")
 @Data
@@ -21,12 +24,38 @@ public class Institution {
     @Column(nullable = false, unique = true)
     private String name;
     
-    @Column(nullable = false, length = 20)
+    @Column(nullable = false, unique = true, length = 20)
     private String code; // E.g., "UJ", "UKZN", "TUT"
     
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private InstitutionType type;
+
+    @Column(name = "official_admissions_url", length = 1000)
+    private String officialAdmissionsUrl;
+
+    @Column(name = "aps_rules_verified", nullable = false)
+    private boolean apsRulesVerified;
+
+    @Column(name = "admissions_source_checked_at")
+    private java.time.Instant admissionsSourceCheckedAt;
+
+    @Column(name = "admissions_source_status", length = 40)
+    private String admissionsSourceStatus = "NOT_CHECKED";
+
+    @Column(name = "admissions_source_message", length = 1000)
+    private String admissionsSourceMessage;
+
+    @Column(name = "aps_subjects_to_count")
+    private Integer apsSubjectsToCount;
+
+    @Column(name = "life_orientation_counts")
+    private Boolean lifeOrientationCounts;
+
+    @ElementCollection
+    @CollectionTable(name = "institution_aps_bands", joinColumns = @JoinColumn(name = "institution_id"))
+    @OrderBy("minimumMark ASC")
+    private List<ApsMarkBand> apsMarkBands = new ArrayList<>();
     
     public enum InstitutionType {
         UNIVERSITY,

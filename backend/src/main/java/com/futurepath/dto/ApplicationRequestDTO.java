@@ -1,6 +1,7 @@
 package com.futurepath.dto;
 
 import com.futurepath.entity.ApplicationRequest;
+import com.futurepath.entity.StudentSubjectMark;
 import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -8,6 +9,7 @@ import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
 import java.math.BigDecimal;
+import java.util.List;
 
 @Data
 @NoArgsConstructor
@@ -34,6 +36,15 @@ public class ApplicationRequestDTO {
     private Long institutionId;
     
     private String institutionName;
+
+    private List<Long> institutionPreferenceIds;
+    private List<String> institutionPreferences;
+    private List<Long> coursePreferenceIds;
+    private List<String> coursePreferences;
+    private List<Long> bursaryPreferenceIds;
+    private List<String> bursaryPreferences;
+    private List<StudentSubjectMark> subjectMarks;
+    private String otherBursaries;
 
     @NotNull(message = "Service type is required")
     private ApplicationRequest.ServiceType serviceType;
