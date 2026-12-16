@@ -58,44 +58,30 @@ public class DataInitializer implements CommandLineRunner {
 
     private void initializeUsers() {
         boolean hasAdminCredentials = hasText(adminEmail) && hasText(adminPassword);
-        boolean hasStudentCredentials = hasText(studentEmail) && hasText(studentPassword);
-        boolean hasAnyCredentials = hasText(adminEmail) || hasText(adminPassword)
-                || hasText(studentEmail) || hasText(studentPassword);
-        if (!hasAnyCredentials) {
+        
+        if (!hasAdminCredentials) {
             log.info("Skipping demo account initialization; demo credentials are not configured.");
             return;
         }
-        if (!hasAdminCredentials || !hasStudentCredentials) {
-            throw new IllegalStateException("Configure both demo account email/password pairs or leave all four unset.");
-        }
 
-        User admin = new User();
-        admin.setEmail(adminEmail);
-        admin.setPassword(passwordEncoder.encode(adminPassword));
-        admin.setName("FuturePath Admin");
-        admin.setRole(User.UserRole.ADMIN);
-        admin.setIsActive(true);
+        // Create first admin account
+        User admin1 = new User();
+        admin1.setEmail(adminEmail);
+        admin1.setPassword(passwordEncoder.encode(adminPassword));
+        admin1.setName("FuturePath Admin");
+        admin1.setRole(User.UserRole.ADMIN);
+        admin1.setIsActive(true);
 
-        User student = new User();
-        student.setEmail(studentEmail);
-        student.setPassword(passwordEncoder.encode(studentPassword));
-        student.setName("Test Student");
-        student.setRole(User.UserRole.STUDENT);
-        student.setIsActive(true);
-        userRepository.saveAll(Arrays.asList(admin, student));
+        // Create second admin account
+        User admin2 = new User();
+        admin2.setEmail("admin2@futurepath.co.za");
+        admin2.setPassword(passwordEncoder.encode("admin123"));
+        admin2.setName("FuturePath Admin 2");
+        admin2.setRole(User.UserRole.ADMIN);
+        admin2.setIsActive(true);
 
-        Student testStudent = new Student();
-        testStudent.setFirstName("Test");
-        testStudent.setLastName("Student");
-        testStudent.setEmail(studentEmail);
-        testStudent.setPhoneNumber("0000000000");
-        testStudent.setIdentityDocumentType("ID_OR_BIRTH_CERTIFICATE");
-        testStudent.setIdNumber("0000000000000");
-        testStudent.setSchoolName("Demo School");
-        testStudent.setGradeLevel("Grade 12");
-        testStudent.setProvince("KwaZulu-Natal");
-        testStudent.setResidentialAddress("Demo address - do not use real information");
-        studentRepository.save(testStudent);
+        userRepository.saveAll(Arrays.asList(admin1, admin2));
+        log.info("Created 2 admin accounts for FuturePath");
     }
 
     private boolean hasText(String value) {
