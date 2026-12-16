@@ -42,6 +42,12 @@ public class DataInitializer implements CommandLineRunner {
     @Value("${app.demo.admin-password:}")
     private String adminPassword;
 
+    @Value("${app.demo.admin2-email:admin2@futurepath.co.za}")
+    private String admin2Email;
+
+    @Value("${app.demo.admin2-password:admin123}")
+    private String admin2Password;
+
     @Value("${app.demo.student-email:}")
     private String studentEmail;
 
@@ -74,8 +80,8 @@ public class DataInitializer implements CommandLineRunner {
 
         // Create second admin account
         User admin2 = new User();
-        admin2.setEmail("admin2@futurepath.co.za");
-        admin2.setPassword(passwordEncoder.encode("admin123"));
+        admin2.setEmail(admin2Email);
+        admin2.setPassword(passwordEncoder.encode(admin2Password));
         admin2.setName("FuturePath Admin 2");
         admin2.setRole(User.UserRole.ADMIN);
         admin2.setIsActive(true);
