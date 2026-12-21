@@ -1,10 +1,16 @@
 package com.futurepath.controller;
 
 import com.futurepath.dto.AuthResponseDTO;
+import com.futurepath.dto.ForgotPasswordRequestDTO;
 import com.futurepath.dto.LoginRequestDTO;
 import com.futurepath.dto.RegistrationRequestDTO;
+import com.futurepath.dto.ResetPasswordRequestDTO;
+import com.futurepath.security.AuthenticatedUser;
 import com.futurepath.service.AuthService;
+import com.futurepath.service.PasswordResetService;
 import jakarta.validation.Valid;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -20,6 +26,7 @@ import java.util.Map;
 public class AuthController {
 
     private final AuthService authService;
+    private final PasswordResetService passwordResetService;
 
     @PostMapping("/login")
     public ResponseEntity<?> login(@Valid @RequestBody LoginRequestDTO credentials) {
@@ -34,9 +41,78 @@ public class AuthController {
         return ResponseEntity.status(HttpStatus.CREATED).body(authService.registerStudent(request));
     }
 
+    @PostMapping("/forgot-password")
+    public ResponseEntity<Map<String, String>> forgotPassword(
+            @Valid @RequestBody ForgotPasswordRequestDTO request) {
+        passwordResetService.requestPasswordReset(request.getEmail());
+        return ResponseEntity.ok(Map.of(
+                "message", "If an account exists for that email, we sent a password reset link."));
+    }
+
+    @PostMapping("/reset-password")
+    public ResponseEntity<Map<String, String>> resetPassword(
+            @Valid @RequestBody ResetPasswordRequestDTO request) {
+        passwordResetService.resetPassword(request.getToken(), request.getNewPassword());
+        return ResponseEntity.ok(Map.of(
+                "message", "Your password has been reset. You can now sign in."));
+    }
+
     @PostMapping("/logout")
     public ResponseEntity<Void> logout(@RequestHeader(HttpHeaders.AUTHORIZATION) String authorization) {
         authService.logout(authorization.substring("Bearer ".length()));
         return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/admin/login")
+    public ResponseEntity<?> adminLogin(@Valid @RequestBody LoginRequestDTO credentials) {
+        return authService.login(credentials)
+                .<ResponseEntity<?>>map(response -> {
+                    if (!"ADMIN".equals(response.getRole())) {
+                        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                                .body(Map.of("error", "Admin access is required"));
+                    }
+                    return ResponseEntity.ok(response);
+                })
+                .orElseGet(() -> ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                        .body(Map.of("error", "Email or password is incorrect")));
+    }
+
+    @GetMapping("/2fa/status")
+    public ResponseEntity<?> twoFactorStatus() {
+        AuthenticatedUser principal = currentPrincipal();
+        return ResponseEntity.ok(Map.of("enabled", authService.isTwoFactorEnabled(principal.userId())));
+    }
+
+    @PostMapping("/2fa/setup")
+    public ResponseEntity<?> setupTwoFactor() {
+        AuthenticatedUser principal = currentPrincipal();
+        AuthService.TwoFactorSetup setup = authService.setupTwoFactor(principal.userId());
+        return ResponseEntity.ok(Map.of(
+                "secret", setup.secret(),
+                "otpAuthUri", setup.otpAuthUri()));
+    }
+
+    @PostMapping("/2fa/verify")
+    public ResponseEntity<?> verifyTwoFactor(@RequestBody(required = false) Map<String, String> body) {
+        AuthenticatedUser principal = currentPrincipal();
+        String code = body == null ? null : body.get("code");
+        authService.verifyAndEnableTwoFactor(principal.userId(), code);
+        return ResponseEntity.ok(Map.of("enabled", true));
+    }
+
+    @PostMapping("/2fa/disable")
+    public ResponseEntity<?> disableTwoFactor(@RequestBody(required = false) Map<String, String> body) {
+        AuthenticatedUser principal = currentPrincipal();
+        String code = body == null ? null : body.get("code");
+        authService.disableTwoFactor(principal.userId(), code);
+        return ResponseEntity.ok(Map.of("enabled", false));
+    }
+
+    private AuthenticatedUser currentPrincipal() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !(authentication.getPrincipal() instanceof AuthenticatedUser)) {
+            throw new com.futurepath.exception.AccountAccessException("Authentication is required.");
+        }
+        return (AuthenticatedUser) authentication.getPrincipal();
     }
 }

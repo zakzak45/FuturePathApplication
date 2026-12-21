@@ -13,4 +13,6 @@ public interface AuthSessionRepository extends JpaRepository<AuthSession, Long> 
     void deleteByTokenHash(String tokenHash);
 
     void deleteAllByExpiresAtBefore(LocalDateTime now);
+
+    void deleteAllByUserId(Long userId);
 }

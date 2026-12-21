@@ -10,4 +10,6 @@ public interface StudentDocumentRepository extends JpaRepository<StudentDocument
     List<StudentDocument> findByStudent_IdOrderByUploadedAtDesc(Long studentId);
 
     List<StudentDocument> findAllByOrderByUploadedAtDesc();
+
+    void deleteByStudent_Id(Long studentId);
 }

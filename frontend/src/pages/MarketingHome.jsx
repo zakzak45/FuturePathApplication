@@ -93,7 +93,7 @@ const MarketingHome = () => (
             <a className="inline-flex items-center gap-2 transition hover:text-white" href="https://wa.me/27697570760">
               <MessageCircle size={16} aria-hidden="true" /> WhatsApp 069 757 0760
             </a>
-            <a className="transition hover:text-white" href="tel:0768156984">Call 076 815 6984</a>
+            <a className="transition hover:text-white" href="tel:07297934313">Call 07297934313</a>
           </div>
         </div>
 
@@ -168,7 +168,7 @@ const MarketingHome = () => (
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-300">Simple from the start</p>
           <h2 className="mt-3 text-3xl font-bold tracking-tight text-white sm:text-4xl">Less confusion. More confidence.</h2>
-          <p className="mt-4 leading-7 text-gray-400">Getting help should be simple. Your student portal keeps your request and the team's response together, so you know what happens next.</p>
+          <p className="mt-4 leading-7 text-gray-400">Getting help should be simple. Your student portal keeps your request and the team&apos;s response together, so you know what happens next.</p>
           <ul className="mt-6 space-y-3">
             {benefits.map((benefit) => (
               <li key={benefit} className="flex items-center gap-3 text-sm text-gray-300">

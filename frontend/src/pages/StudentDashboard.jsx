@@ -2,24 +2,25 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowUpRight,
-  Building2,
   CalendarDays,
-  ChevronDown,
+  Compass,
   Download,
-  ExternalLink,
   FileCheck2,
   FileText,
   GraduationCap,
   LogOut,
   Plus,
+  Search,
   Upload,
   UserRound,
+  X,
 } from 'lucide-react';
 import {
   applicationRequestAPI,
   authAPI,
   bursaryAPI,
   institutionAPI,
+  paymentAPI,
   studentAPI,
   studentDocumentAPI,
 } from '../services/api';
@@ -50,14 +51,14 @@ const emptyRequest = {
 };
 
 const statusClass = {
-  PENDING: 'bg-yellow-900/70 text-yellow-200',
-  DOCUMENTS_REQUIRED: 'bg-orange-900/70 text-orange-200',
-  PAYMENT_PENDING: 'bg-amber-900/70 text-amber-200',
-  IN_PROGRESS: 'bg-blue-900/70 text-blue-200',
-  SUBMITTED: 'bg-purple-900/70 text-purple-200',
-  COMPLETED: 'bg-green-900/70 text-green-200',
-  REJECTED: 'bg-red-900/70 text-red-200',
-  CANCELLED: 'bg-gray-700 text-gray-300',
+  PENDING: 'bg-yellow-400/10 text-yellow-200 border-yellow-400/20',
+  DOCUMENTS_REQUIRED: 'bg-orange-400/10 text-orange-200 border-orange-400/20',
+  PAYMENT_PENDING: 'bg-amber-400/10 text-amber-200 border-amber-400/20',
+  IN_PROGRESS: 'bg-blue-400/10 text-blue-200 border-blue-400/20',
+  SUBMITTED: 'bg-purple-400/10 text-purple-200 border-purple-400/20',
+  COMPLETED: 'bg-emerald-400/10 text-emerald-200 border-emerald-400/20',
+  REJECTED: 'bg-red-400/10 text-red-200 border-red-400/20',
+  CANCELLED: 'bg-gray-500/10 text-gray-300 border-gray-500/20',
 };
 
 const serviceLabel = (serviceType) => (
@@ -82,6 +83,95 @@ const formatDocumentSize = (sizeBytes) => (
     : `${(sizeBytes / (1024 * 1024)).toFixed(1)} MB`
 );
 
+const initialsFor = (name) => {
+  const words = name
+    .replace(/\b(of|the|and|for)\b/gi, '')
+    .split(/\s+/)
+    .filter(Boolean);
+  return words.slice(0, 2).map((word) => word[0]).join('').toUpperCase() || '?';
+};
+
+const institutionAliases = {
+  'Cape Peninsula University of Technology': ['cput'],
+  'Central University of Technology': ['cut'],
+  'Durban University of Technology': ['dut'],
+  'Mangosuthu University of Technology': ['mut'],
+  'Nelson Mandela University': ['nmu', 'nmmu', 'mandela'],
+  'North-West University': ['nwu', 'north west', 'potchefstroom'],
+  'Rhodes University': ['ru'],
+  'Sefako Makgatho Health Sciences University': ['smu', 'medunsa'],
+  'Sol Plaatje University': ['spu', 'kimberley'],
+  'Stellenbosch University': ['sun', 'maties'],
+  'Tshwane University of Technology': ['tut'],
+  'University of Cape Town': ['uct'],
+  'University of Fort Hare': ['ufh'],
+  'University of Johannesburg': ['uj'],
+  'University of KwaZulu-Natal': ['ukzn', 'kzn'],
+  'University of Limpopo': ['ul'],
+  'University of Mpumalanga': ['ump'],
+  'University of Pretoria': ['up', 'tuks'],
+  'University of South Africa': ['unisa'],
+  'University of the Free State': ['ufs', 'kovsies'],
+  'University of the Western Cape': ['uwc'],
+  'University of the Witwatersrand': ['wits'],
+  'University of Venda': ['univen'],
+  'University of Zululand': ['unizulu'],
+  'Vaal University of Technology': ['vut'],
+  'Walter Sisulu University': ['wsu'],
+  'Central Johannesburg TVET College': ['cjc'],
+  'Ekurhuleni East TVET College': ['eec'],
+  'Ekurhuleni West TVET College': ['ewc'],
+  'South West Gauteng TVET College': ['swgc'],
+  'Tshwane North TVET College': ['tnc'],
+  'Tshwane South TVET College': ['tsc'],
+  'Western TVET College': ['westcol'],
+  'Sedibeng TVET College': ['sedcol'],
+  'College of Cape Town for TVET': ['cct'],
+  'False Bay TVET College': ['false bay'],
+  'Northlink TVET College': ['northlink'],
+  'Boland TVET College': ['boland'],
+  'West Coast TVET College': ['west coast'],
+  'South Cape TVET College': ['south cape'],
+  'Coastal TVET College': ['coastal kzn'],
+  'Thekwini TVET College': ['durban college'],
+  'Umgungundlovu TVET College': ['ufetc'],
+  'Mopani South East TVET College': ['mopani'],
+  'Northern Cape Rural TVET College': ['ncrfet'],
+  'Northern Cape Urban TVET College': ['ncufet'],
+  'Eastcape Midlands TVET College': ['emcol'],
+  'Port Elizabeth TVET College': ['pecollege'],
+  'King Sabata Dalindyebo TVET College': ['ksd'],
+  'Gert Sibande TVET College': ['gscollege', 'gs college'],
+  'Buffalo City TVET College': ['bccollege'],
+};
+
+const acronymFor = (name) => name
+  .replace(/\btvet\b/gi, ' ')
+  .replace(/\b(of|the|for|and|at)\b/gi, ' ')
+  .split(/[\s-]+/)
+  .filter(Boolean)
+  .map((word) => word[0])
+  .join('')
+  .toLowerCase();
+
+const allInstitutions = [
+  ...universityAdmissions2027.map((institution) => ({ ...institution, type: 'UNIVERSITY' })),
+  ...publicTvetAdmissions2027.map((institution) => ({ ...institution, type: 'COLLEGE' })),
+];
+
+const institutionSearchIndex = allInstitutions
+  .map((institution) => ({
+    ...institution,
+    searchText: [
+      institution.name,
+      acronymFor(institution.name),
+      ...(institutionAliases[institution.name] || []),
+    ].join(' ').toLowerCase(),
+  }))
+  .sort((left, right) => left.name.localeCompare(right.name));
+
+const quickSearches = ['Wits', 'UCT', 'UP', 'UJ', 'UNISA', 'TUT', 'DUT', 'CPUT'];
+
 const StudentDashboard = () => {
   const navigate = useNavigate();
   const user = JSON.parse(localStorage.getItem('user') || 'null');
@@ -90,7 +180,7 @@ const StudentDashboard = () => {
   const [documents, setDocuments] = useState([]);
   const [institutions, setInstitutions] = useState([]);
   const [bursaries, setBursaries] = useState([]);
-  const [showAdmissionsDates, setShowAdmissionsDates] = useState(false);
+  const [exploreSearch, setExploreSearch] = useState('');
   const [requestForm, setRequestForm] = useState(emptyRequest);
   const [showForm, setShowForm] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -110,6 +200,14 @@ const StudentDashboard = () => {
     () => institutions.filter((institution) => institution.type === institutionType),
     [institutions, institutionType],
   );
+  const exploreQuery = exploreSearch.trim().toLowerCase();
+  const filteredExploreRows = useMemo(() => {
+    const terms = exploreQuery.split(/\s+/).filter(Boolean);
+    if (terms.length === 0) return [];
+    return institutionSearchIndex.filter((institution) => (
+      terms.every((term) => institution.searchText.includes(term))
+    ));
+  }, [exploreQuery]);
   const profileReady = Boolean(
     profile?.firstName?.trim()
       && profile?.lastName?.trim()
@@ -266,6 +364,16 @@ const StudentDashboard = () => {
     }
   };
 
+  const handlePayOnline = async (requestId) => {
+    setError('');
+    try {
+      const response = await paymentAPI.createCheckout(requestId);
+      if (response.data?.checkoutUrl) window.location.href = response.data.checkoutUrl;
+    } catch (payError) {
+      setError(errorMessage(payError));
+    }
+  };
+
   const handleDocumentDownload = async (documentRecord) => {
     try {
       const response = await studentDocumentAPI.download(documentRecord.id);
@@ -288,88 +396,172 @@ const StudentDashboard = () => {
 
   return (
     <main className="min-h-screen bg-dark-bg">
-      <header className="border-b border-gray-800 bg-dark-card">
-        <div className="mx-auto max-w-7xl px-4 py-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between gap-4">
+      <header className="sticky top-0 z-30 border-b border-white/5 bg-dark-bg/85 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-8">
+          <div className="flex items-center gap-3">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-lg shadow-indigo-950/40">
+              <GraduationCap size={18} aria-hidden="true" />
+            </span>
             <div>
-              <p className="text-sm text-primary-blue">Student portal</p>
-              <h1 className="mt-1 text-2xl font-bold text-white">Welcome, {profile?.firstName || user.name}</h1>
+              <p className="text-sm font-semibold text-white">FuturePath</p>
+              <p className="text-[11px] text-gray-500">Student portal</p>
             </div>
-            <button type="button" onClick={handleLogout} className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-gray-300 hover:bg-dark-accent hover:text-white">
-              <LogOut size={17} aria-hidden="true" /> Sign out
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="hidden rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-gray-300 sm:inline">
+              {profile?.email || user?.email}
+            </span>
+            <button type="button" onClick={handleLogout} className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-gray-300 transition hover:bg-white/5 hover:text-white">
+              <LogOut size={16} aria-hidden="true" /> Sign out
             </button>
           </div>
         </div>
       </header>
 
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-        {error && <div role="alert" className="mb-5 rounded-lg border border-red-500/40 bg-red-950/50 px-4 py-3 text-sm text-red-200">{error}</div>}
-        {notice && <div role="status" className="mb-5 rounded-lg border border-green-500/40 bg-green-950/40 px-4 py-3 text-sm text-green-200">{notice}</div>}
+        {error && (
+          <div role="alert" className="mb-5 rounded-xl border border-red-500/40 bg-red-950/50 px-4 py-3 text-sm text-red-200">{error}</div>
+        )}
+        {notice && (
+          <div role="status" className="mb-5 rounded-xl border border-emerald-500/40 bg-emerald-950/40 px-4 py-3 text-sm text-emerald-200">{notice}</div>
+        )}
 
-        <button
-          type="button"
-          onClick={() => setShowAdmissionsDates((current) => !current)}
-          aria-expanded={showAdmissionsDates}
-          aria-controls="admissions-dates"
-          className="mb-8 inline-flex items-center gap-2 rounded-xl border border-primary-blue/40 bg-gradient-to-r from-primary-blue/15 to-primary-purple/15 px-4 py-3 text-sm font-semibold text-blue-100 shadow-lg shadow-blue-950/20 transition hover:border-primary-blue/70 hover:from-primary-blue/25 hover:to-primary-purple/25"
-        >
-          <CalendarDays size={18} aria-hidden="true" />
-          {showAdmissionsDates ? 'Hide universities and colleges' : 'Explore universities and colleges'}
-          <ChevronDown
-            size={16}
-            aria-hidden="true"
-            className={`transition-transform ${showAdmissionsDates ? 'rotate-180' : ''}`}
-          />
-        </button>
-
-        <section
-          id="admissions-dates"
-          hidden={!showAdmissionsDates}
-          className="mb-8 scroll-mt-5 overflow-hidden rounded-2xl border border-gray-800 bg-dark-card shadow-2xl shadow-black/20"
-        >
-          <div className="border-b border-gray-800 bg-gradient-to-r from-primary-blue/15 via-primary-purple/10 to-transparent p-5 sm:p-7">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div className="flex items-start gap-3">
-                <span className="rounded-xl bg-primary-blue/15 p-3 text-blue-300">
-                  <CalendarDays size={22} aria-hidden="true" />
-                </span>
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-300">Your next chapter</p>
-                  <h2 className="mt-1 text-2xl font-bold text-white">2027 application dates</h2>
-                  <p className="mt-2 max-w-2xl text-sm leading-6 text-gray-300">
-                    Find your institution, mark the dates, and follow its official website for programme-specific or late application updates.
-                  </p>
-                </div>
+        <section className="relative overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-indigo-600/30 via-purple-600/15 to-amber-400/10 p-6 sm:p-9">
+          <div className="pointer-events-none absolute -right-16 -top-20 h-64 w-64 rounded-full bg-violet-500/20 blur-3xl" aria-hidden="true" />
+          <div className="pointer-events-none absolute -bottom-24 left-1/3 h-56 w-56 rounded-full bg-amber-400/10 blur-3xl" aria-hidden="true" />
+          <div className="relative flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.25em] text-indigo-200">FuturePath · Student space</p>
+              <h1 className="mt-3 text-3xl font-bold text-white sm:text-4xl">
+                Hi, {profile?.firstName || user.name} <span aria-hidden="true">👋</span>
+              </h1>
+              <p className="mt-3 max-w-xl text-sm leading-6 text-gray-300">
+                Find a place to study, keep your documents in one place, and follow every request you send to the FuturePath team.
+              </p>
+              <div className="mt-6 flex flex-wrap gap-3">
+                <button type="button" onClick={() => { setShowForm(true); setError(''); }} className="btn-primary inline-flex items-center gap-2">
+                  <Plus size={18} aria-hidden="true" /> Start a request
+                </button>
+                <a href="#explore" className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-white/5 px-5 py-3 text-sm font-medium text-white transition hover:bg-white/10">
+                  <Search size={17} aria-hidden="true" /> Find a university or college
+                </a>
               </div>
-              <span className="rounded-full border border-blue-400/25 bg-blue-400/10 px-3 py-1.5 text-xs font-semibold tracking-wide text-blue-200">
-                2027 INTAKE
-              </span>
             </div>
-          </div>
-
-          <div className="space-y-9 p-5 sm:p-7">
-            <AdmissionsDateGroup
-              title="Public universities"
-              description="General undergraduate application windows"
-              rows={universityAdmissions2027}
-              icon={GraduationCap}
-              accent="university"
-            />
-            <AdmissionsDateGroup
-              title="Public TVET colleges"
-              description="National main application window; check college sites for course-specific dates"
-              rows={publicTvetAdmissions2027}
-              icon={Building2}
-              accent="college"
-            />
+            <div className="grid grid-cols-3 gap-3">
+              <StatCard value={requests.length} label="Requests" />
+              <StatCard value={documents.length} label="Documents" />
+              <StatCard value={institutionSearchIndex.length} label="Institutions" />
+            </div>
           </div>
         </section>
 
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.8fr)_minmax(260px,1fr)]">
+        <section id="explore" className="mt-8 scroll-mt-24">
+          <div className="relative overflow-hidden rounded-3xl border border-white/10 bg-dark-card/70 p-5 sm:p-7">
+            <div className="pointer-events-none absolute -right-24 -top-24 h-56 w-56 rounded-full bg-violet-500/10 blur-3xl" aria-hidden="true" />
+            <div className="relative">
+              <div className="flex flex-wrap items-end justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <span className="rounded-2xl bg-gradient-to-br from-violet-500/30 to-indigo-500/10 p-3 text-violet-200">
+                    <Compass size={22} aria-hidden="true" />
+                  </span>
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-[0.2em] text-violet-300">Step 1 · Find where to study</p>
+                    <h2 className="mt-1 text-2xl font-bold text-white">Search universities &amp; colleges</h2>
+                    <p className="mt-1 max-w-xl text-sm leading-6 text-gray-400">
+                      Type a name or short name like “Wits”, “UCT” or “DUT”. We search every university and TVET college at once and show the 2027 application dates and website.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2 text-[11px] text-gray-400">
+                  <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5">{universityAdmissions2027.length} universities</span>
+                  <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5">{publicTvetAdmissions2027.length} TVET colleges</span>
+                </div>
+              </div>
+
+              <div className="relative mt-6">
+                <label htmlFor="exploreSearch" className="sr-only">Search universities and TVET colleges</label>
+                <Search size={20} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-violet-300" aria-hidden="true" />
+                <input
+                  id="exploreSearch"
+                  type="search"
+                  value={exploreSearch}
+                  onChange={(event) => setExploreSearch(event.target.value)}
+                  placeholder="Search a university or college by name…"
+                  autoComplete="off"
+                  className="w-full rounded-2xl border border-white/10 bg-black/30 py-4 pl-12 pr-12 text-base text-white placeholder-gray-500 shadow-inner outline-none transition focus:border-violet-400/60 focus:ring-2 focus:ring-violet-500/20"
+                />
+                {exploreSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setExploreSearch('')}
+                    aria-label="Clear search"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-2 text-gray-400 hover:bg-white/10 hover:text-white"
+                  >
+                    <X size={16} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+
+              {exploreQuery === '' ? (
+                <div className="mt-4 flex flex-wrap items-center gap-2">
+                  <span className="text-xs text-gray-500">Try:</span>
+                  {quickSearches.map((term) => (
+                    <button
+                      key={term}
+                      type="button"
+                      onClick={() => setExploreSearch(term)}
+                      className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-gray-300 transition hover:border-violet-400/40 hover:bg-violet-400/10 hover:text-white"
+                    >
+                      {term}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className="mt-5 rounded-2xl border border-white/10 bg-black/20 p-4 sm:p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm text-gray-300" role="status">
+                      {filteredExploreRows.length === 0 ? (
+                        <>No matches for “{exploreSearch.trim()}”</>
+                      ) : (
+                        <>
+                          <span className="font-semibold text-white">{filteredExploreRows.length}</span>{' '}
+                          {filteredExploreRows.length === 1 ? 'result' : 'results'} for “{exploreSearch.trim()}”
+                        </>
+                      )}
+                    </p>
+                    <p className="text-xs text-gray-500">Searches universities and TVET colleges</p>
+                  </div>
+
+                  {filteredExploreRows.length === 0 ? (
+                    <div className="mt-4 rounded-2xl border border-dashed border-white/10 px-6 py-10 text-center">
+                      <p className="text-sm text-gray-300">Check the spelling or try a shorter name.</p>
+                      <button type="button" onClick={() => setExploreSearch('')} className="mt-3 text-xs font-semibold text-violet-300 hover:text-violet-200">
+                        Clear search
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                      {filteredExploreRows.map((institution) => (
+                        <InstitutionCard key={institution.name} institution={institution} />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <p className="mt-5 text-xs leading-5 text-gray-500">
+                Dates are general 2027 intake windows. Some programmes close earlier or accept late applications. Always check the official website for course-specific dates.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1.7fr)_minmax(280px,1fr)]">
           <section>
             <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
               <div>
-                <h2 className="text-xl font-semibold text-white">My requests</h2>
+                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-indigo-300">Step 2 · Track your applications</p>
+                <h2 className="mt-1 text-xl font-semibold text-white">My requests</h2>
                 <p className="mt-1 text-sm text-gray-400">Your FuturePath team will review and update each request here.</p>
               </div>
               <button type="button" onClick={() => { setShowForm(true); setError(''); }} className="btn-primary inline-flex items-center gap-2">
@@ -378,7 +570,7 @@ const StudentDashboard = () => {
             </div>
 
             {requests.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-gray-700 bg-dark-card/70 px-6 py-12 text-center">
+              <div className="rounded-2xl border border-dashed border-white/10 bg-dark-card/70 px-6 py-12 text-center">
                 <FileText className="mx-auto mb-3 text-gray-500" size={34} aria-hidden="true" />
                 <h3 className="font-semibold text-white">No requests yet</h3>
                 <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-gray-400">Choose a service to ask FuturePath for application or NSFAS guidance.</p>
@@ -387,14 +579,14 @@ const StudentDashboard = () => {
             ) : (
               <div className="space-y-4">
                 {requests.map((request) => (
-                  <article key={request.id} className="rounded-xl border border-gray-800 bg-dark-card p-5 sm:p-6">
+                  <article key={request.id} className="rounded-2xl border border-white/10 bg-dark-card p-5 sm:p-6">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
-                        <p className="text-sm font-medium text-primary-blue">{serviceLabel(request.serviceType)}</p>
+                        <p className="text-sm font-medium text-indigo-300">{serviceLabel(request.serviceType)}</p>
                         <h3 className="mt-1 text-lg font-semibold text-white">{request.institutionName || 'NSFAS assistance'}</h3>
                         <p className="mt-1 text-xs text-gray-500">Reference {request.referenceNumber}</p>
                       </div>
-                      <span className={`rounded-full px-3 py-1 text-xs font-medium ${statusClass[request.status] || 'bg-gray-700 text-gray-200'}`}>
+                      <span className={`rounded-full border px-3 py-1 text-xs font-medium ${statusClass[request.status] || 'border-gray-500/20 bg-gray-500/10 text-gray-200'}`}>
                         {request.status?.replaceAll('_', ' ')}
                       </span>
                     </div>
@@ -422,7 +614,7 @@ const StudentDashboard = () => {
                         values={request.subjectMarks.map((subject) => `${subject.subjectName}: ${subject.mark}%${subject.lifeOrientation ? ' (LO)' : ''}`)}
                       />
                     )}
-                    <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 border-t border-gray-800 pt-4 text-xs text-gray-400">
+                    <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 border-t border-white/10 pt-4 text-xs text-gray-400">
                       <span>Assistance fee: R{request.assistanceFee}</span>
                       <span>
                         Documents: {request.documentsUploaded
@@ -430,9 +622,14 @@ const StudentDashboard = () => {
                           : documents.length > 0 ? 'Uploaded — awaiting review' : 'Not uploaded'}
                       </span>
                       <span>Payment: {request.paymentReceived ? 'Received' : 'Pending'}</span>
+                      {!request.paymentReceived && (
+                        <button type="button" onClick={() => handlePayOnline(request.id)} className="text-xs font-semibold text-indigo-300 hover:text-indigo-200">
+                          Pay online
+                        </button>
+                      )}
                     </div>
                     {request.adminNotes && (
-                      <div className="mt-4 rounded-lg bg-dark-accent/70 p-3">
+                      <div className="mt-4 rounded-xl bg-dark-accent/70 p-3">
                         <p className="text-xs font-medium text-gray-400">
                           {request.status === 'DOCUMENTS_REQUIRED' ? 'Documents needed from you' : 'Update from FuturePath'}
                         </p>
@@ -446,9 +643,9 @@ const StudentDashboard = () => {
           </section>
 
           <aside className="space-y-5">
-            <section className="rounded-xl border border-gray-800 bg-dark-card p-5">
+            <section className="rounded-2xl border border-white/10 bg-dark-card p-5">
               <div className="flex items-center gap-2">
-                <UserRound size={18} className="text-primary-blue" aria-hidden="true" />
+                <UserRound size={18} className="text-indigo-300" aria-hidden="true" />
                 <h2 className="font-semibold text-white">My profile</h2>
               </div>
               {profile && (
@@ -465,33 +662,16 @@ const StudentDashboard = () => {
               )}
             </section>
 
-            <section className="rounded-xl border border-gray-800 bg-dark-card p-5">
-              <div className="mb-4">
-                <h2 className="font-semibold text-white">Need NSFAS guidance?</h2>
-                <p className="mt-1 text-xs leading-5 text-gray-400">
-                  FuturePath can help you prepare for an NSFAS application. Funding decisions are made by NSFAS.
-                </p>
-              </div>
-              <article className="rounded-lg border border-primary-blue/30 bg-primary-blue/5 p-4">
-                <h3 className="font-medium text-white">Personal support, one step at a time</h3>
-                <p className="mt-2 text-sm text-gray-400">Ask questions, get help preparing your information, and follow your request from your portal.</p>
-                <button type="button" onClick={startNsfasRequest} className="btn-primary mt-4 w-full">
-                  Request NSFAS guidance
-                </button>
-                <p className="mt-2 text-xs text-gray-500">FuturePath assistance fee: R40 per request.</p>
-              </article>
-            </section>
-
-            <section className="rounded-xl border border-gray-800 bg-dark-card p-5">
+            <section className="rounded-2xl border border-white/10 bg-dark-card p-5">
               <div className="flex items-center gap-2">
-                <FileCheck2 size={18} className="text-primary-blue" aria-hidden="true" />
+                <FileCheck2 size={18} className="text-indigo-300" aria-hidden="true" />
                 <h2 className="font-semibold text-white">Application preparation</h2>
               </div>
               <p className="mt-2 text-xs leading-5 text-gray-400">
                 Upload academic records and other supporting documents to your profile. The FuturePath team can review them.
               </p>
               {shouldSuggestLatestResults && (
-                <p className="mt-3 rounded-lg border border-primary-blue/20 bg-primary-blue/5 p-3 text-xs leading-5 text-blue-100">
+                <p className="mt-3 rounded-xl border border-indigo-400/20 bg-indigo-500/10 p-3 text-xs leading-5 text-indigo-100">
                   As a Grade {profile.gradeLevel.slice(-2)} learner, upload your latest available school results. Grade 12 learners should include their latest matric results when available.
                 </p>
               )}
@@ -531,14 +711,14 @@ const StudentDashboard = () => {
                 </button>
               </form>
 
-              <div className="mt-5 border-t border-gray-800 pt-4">
+              <div className="mt-5 border-t border-white/10 pt-4">
                 <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-400">Your uploaded documents</h3>
                 {documents.length === 0 ? (
                   <p className="mt-2 text-xs text-gray-500">No documents uploaded yet.</p>
                 ) : (
                   <ul className="mt-2 space-y-2">
                     {documents.map((documentRecord) => (
-                      <li key={documentRecord.id} className="flex items-start justify-between gap-3 rounded-lg bg-dark-bg/60 p-3">
+                      <li key={documentRecord.id} className="flex items-start justify-between gap-3 rounded-xl bg-dark-bg/60 p-3">
                         <div className="min-w-0">
                           <p className="break-all text-xs font-medium text-gray-200">{documentRecord.originalFilename}</p>
                           <p className="mt-1 text-[11px] text-gray-500">
@@ -558,6 +738,23 @@ const StudentDashboard = () => {
                   </ul>
                 )}
               </div>
+            </section>
+
+            <section className="rounded-2xl border border-white/10 bg-dark-card p-5">
+              <div className="mb-4">
+                <h2 className="font-semibold text-white">Need NSFAS guidance?</h2>
+                <p className="mt-1 text-xs leading-5 text-gray-400">
+                  FuturePath can help you prepare for an NSFAS application. Funding decisions are made by NSFAS.
+                </p>
+              </div>
+              <article className="rounded-xl border border-indigo-400/25 bg-gradient-to-br from-indigo-500/15 to-transparent p-4">
+                <h3 className="font-medium text-white">Personal support, one step at a time</h3>
+                <p className="mt-2 text-sm text-gray-400">Ask questions, get help preparing your information, and follow your request from your portal.</p>
+                <button type="button" onClick={startNsfasRequest} className="btn-primary mt-4 w-full">
+                  Request NSFAS guidance
+                </button>
+                <p className="mt-2 text-xs text-gray-500">FuturePath assistance fee: R40 per request.</p>
+              </article>
             </section>
           </aside>
         </div>
@@ -670,6 +867,13 @@ const StudentDashboard = () => {
   );
 };
 
+const StatCard = ({ value, label }) => (
+  <div className="min-w-[88px] rounded-2xl border border-white/10 bg-white/5 px-4 py-3 backdrop-blur">
+    <p className="text-2xl font-bold text-white">{value}</p>
+    <p className="mt-0.5 text-[11px] uppercase tracking-wide text-gray-400">{label}</p>
+  </div>
+);
+
 const ProfileField = ({ label, value }) => (
   <div>
     <dt className="text-xs text-gray-500">{label}</dt>
@@ -677,77 +881,55 @@ const ProfileField = ({ label, value }) => (
   </div>
 );
 
-const AdmissionsDateGroup = ({ title, description, rows, icon: Icon, accent }) => {
-  const isCollege = accent === 'college';
-
+const InstitutionCard = ({ institution }) => {
+  const isCollege = institution.type === 'COLLEGE';
   return (
-    <section>
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <span className={`rounded-lg p-2 ${isCollege ? 'bg-emerald-400/10 text-emerald-300' : 'bg-violet-400/10 text-violet-300'}`}>
-            <Icon size={20} aria-hidden="true" />
-          </span>
-          <div>
-            <h3 className="font-semibold text-white">{title}</h3>
-            <p className="mt-0.5 text-xs text-gray-400">{description}</p>
-          </div>
-        </div>
-        <span className={`rounded-full px-3 py-1 text-xs font-medium ${
-          isCollege ? 'bg-emerald-400/10 text-emerald-200' : 'bg-violet-400/10 text-violet-200'
+    <article className="group flex flex-col rounded-2xl border border-white/10 bg-white/[0.03] p-5 transition duration-200 hover:-translate-y-1 hover:bg-white/[0.06] hover:shadow-xl hover:shadow-black/20">
+      <div className="flex items-start gap-3">
+        <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-sm font-bold ${
+          isCollege
+            ? 'bg-gradient-to-br from-emerald-500/30 to-teal-500/10 text-emerald-200 ring-1 ring-emerald-400/20'
+            : 'bg-gradient-to-br from-violet-500/30 to-indigo-500/10 text-violet-200 ring-1 ring-violet-400/20'
         }`}>
-          {rows.length} institutions
+          {initialsFor(institution.name)}
         </span>
+        <div className="min-w-0">
+          <h3 className="text-sm font-semibold leading-5 text-white">{institution.name}</h3>
+          <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-gray-500">
+            {isCollege ? 'TVET college' : 'University'}
+          </p>
+        </div>
       </div>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {[...rows].sort((left, right) => left.name.localeCompare(right.name)).map((institution) => (
-          <article
-            key={institution.name}
-            className={`group relative overflow-hidden rounded-xl border border-gray-800 bg-gradient-to-br from-dark-accent/70 to-dark-card p-4 shadow-lg shadow-black/10 transition duration-200 hover:-translate-y-0.5 hover:shadow-xl ${
-              isCollege ? 'hover:border-emerald-400/40' : 'hover:border-violet-400/40'
-            }`}
-          >
-            <div className={`absolute -right-7 -top-8 h-24 w-24 rounded-full blur-2xl ${
-              isCollege ? 'bg-emerald-400/5' : 'bg-violet-400/5'
-            }`} aria-hidden="true" />
-            <div className="relative flex min-h-12 items-start justify-between gap-3">
-              <div className="flex items-start gap-2.5">
-                <span className={`mt-0.5 rounded-lg p-2 ${
-                  isCollege ? 'bg-emerald-400/10 text-emerald-300' : 'bg-violet-400/10 text-violet-300'
-                }`}>
-                  <Icon size={17} aria-hidden="true" />
-                </span>
-                <h4 className="pt-1 text-sm font-semibold leading-5 text-white">{institution.name}</h4>
-              </div>
-              <ExternalLink size={15} className="mt-1 shrink-0 text-gray-500 transition group-hover:text-gray-300" aria-hidden="true" />
-            </div>
-            <div className="relative mt-4 grid grid-cols-2 gap-2">
-              <div className="rounded-lg border border-gray-800/80 bg-dark-bg/50 p-3">
-                <p className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-gray-500">
-                  <CalendarDays size={13} aria-hidden="true" /> Opens
-                </p>
-                <p className="mt-1.5 text-xs font-semibold leading-5 text-gray-200">{institution.opens}</p>
-              </div>
-              <div className="rounded-lg border border-gray-800/80 bg-dark-bg/50 p-3">
-                <p className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-gray-500">
-                  <CalendarDays size={13} aria-hidden="true" /> Closes
-                </p>
-                <p className="mt-1.5 text-xs font-semibold leading-5 text-gray-200">{institution.closes}</p>
-              </div>
-            </div>
-            <a
-              href={institution.website}
-              target="_blank"
-              rel="noreferrer"
-              className={`relative mt-3 inline-flex items-center gap-1 text-xs font-semibold ${
-                isCollege ? 'text-emerald-300 hover:text-emerald-200' : 'text-blue-300 hover:text-blue-200'
-              }`}
-            >
-              Visit official website <ArrowUpRight size={14} aria-hidden="true" />
-            </a>
-          </article>
-        ))}
-      </div>
-    </section>
+
+      <dl className="mt-4 grid grid-cols-2 gap-2">
+        <div className="rounded-xl border border-white/5 bg-black/20 p-3">
+          <dt className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-gray-500">
+            <CalendarDays size={12} aria-hidden="true" /> Opens
+          </dt>
+          <dd className="mt-1.5 text-xs leading-5 text-gray-200">{institution.opens}</dd>
+        </div>
+        <div className="rounded-xl border border-white/5 bg-black/20 p-3">
+          <dt className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-gray-500">
+            <CalendarDays size={12} aria-hidden="true" /> Closes
+          </dt>
+          <dd className="mt-1.5 text-xs leading-5 text-gray-200">{institution.closes}</dd>
+        </div>
+      </dl>
+
+      <a
+        href={institution.website}
+        target="_blank"
+        rel="noreferrer"
+        className={`mt-4 inline-flex items-center justify-between rounded-xl border border-white/10 px-3 py-2.5 text-xs font-semibold transition ${
+          isCollege
+            ? 'text-emerald-200 group-hover:border-emerald-400/40 group-hover:bg-emerald-400/10'
+            : 'text-violet-200 group-hover:border-violet-400/40 group-hover:bg-violet-400/10'
+        }`}
+      >
+        Visit official website
+        <ArrowUpRight size={14} aria-hidden="true" />
+      </a>
+    </article>
   );
 };
 

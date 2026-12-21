@@ -29,8 +29,15 @@ export const studentAPI = {
 
 export const authAPI = {
   login: (credentials) => api.post('/auth/login', credentials),
+  adminLogin: (credentials) => api.post('/auth/admin/login', credentials),
   register: (profile) => api.post('/auth/register', profile),
+  forgotPassword: (email) => api.post('/auth/forgot-password', { email }),
+  resetPassword: (token, newPassword) => api.post('/auth/reset-password', { token, newPassword }),
   logout: () => api.post('/auth/logout'),
+  twoFactorStatus: () => api.get('/auth/2fa/status'),
+  setupTwoFactor: () => api.post('/auth/2fa/setup'),
+  verifyTwoFactor: (code) => api.post('/auth/2fa/verify', { code }),
+  disableTwoFactor: (code) => api.post('/auth/2fa/disable', { code }),
 };
 
 export const studentDocumentAPI = {
@@ -71,6 +78,15 @@ export const courseAPI = {
   create: (data) => api.post('/courses', data),
   update: (id, data) => api.put(`/courses/${id}`, data),
   delete: (id) => api.delete(`/courses/${id}`),
+};
+
+export const paymentAPI = {
+  createCheckout: (requestId) => api.post(`/payments/checkout/${requestId}`),
+};
+
+export const adminStudentAPI = {
+  getAll: () => api.get('/admin/students'),
+  delete: (id) => api.delete(`/admin/students/${id}`),
 };
 
 export const bursaryAPI = {

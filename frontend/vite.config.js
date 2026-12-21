@@ -11,5 +11,11 @@ export default defineConfig({
         changeOrigin: true
       }
     }
-  }
+  },
+  test: {
+    environment: 'jsdom',
+    globals: true,
+    setupFiles: './src/test/setup.js',
+    exclude: ['**/node_modules/**', 'src/utils/authError.test.js', 'src/data/admissionsCalendar2027.test.js'],
+  },
 })

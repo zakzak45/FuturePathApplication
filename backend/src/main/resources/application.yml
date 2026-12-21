@@ -8,6 +8,18 @@ spring:
   
   datasource:
     url: "jdbc:${DATABASE_URL:h2:mem:futurePathDb}"
+
+  mail:
+    host: ${MAIL_HOST:}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
   
   h2:
     console:
@@ -16,14 +28,18 @@ spring:
   
   jpa:
     hibernate:
-      ddl-auto: validate
-    show-sql: true
+      ddl-auto: ${SPRING_JPA_HIBERNATE_DDL_AUTO:update}
+    show-sql: ${SHOW_SQL:false}
     properties:
       hibernate:
-        format_sql: true
+        format_sql: ${FORMAT_SQL:false}
   
 server:
   port: ${PORT:8080}
+  compression:
+    enabled: true
+    mime-types: text/html,text/xml,text/plain,text/css,application/javascript,application/json
+    min-response-size: 1024
   error:
     include-message: always
     include-stacktrace: on_param
@@ -37,6 +53,9 @@ cors:
 
 # Application specific properties
 app:
+  frontend-url: ${FRONTEND_URL:http://localhost:3000}
+  mail:
+    from: ${MAIL_FROM:no-reply@futurepath.co.za}
   demo:
     admin-email: ${FUTUREPATH_DEMO_ADMIN_EMAIL:}
     admin-password: ${FUTUREPATH_DEMO_ADMIN_PASSWORD:}
@@ -47,3 +66,14 @@ app:
     tvet: 40
     nsfas: 40
     cao: 60
+
+stripe:
+  secret-key: ${STRIPE_SECRET_KEY:}
+  webhook-secret: ${STRIPE_WEBHOOK_SECRET:}
+
+sms:
+  provider: ${SMS_PROVIDER:}
+  twilio:
+    account-sid: ${TWILIO_ACCOUNT_SID:}
+    auth-token: ${TWILIO_AUTH_TOKEN:}
+    from-number: ${TWILIO_FROM_NUMBER:}

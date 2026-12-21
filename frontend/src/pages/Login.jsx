@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft, GraduationCap, LogIn, UserPlus } from 'lucide-react';
 import { authAPI } from '../services/api';
 import { getAuthErrorMessage } from '../utils/authError';
+import { validateRegistration } from '../utils/validation';
 
 const emptyForm = {
   fullName: '',
@@ -28,6 +29,8 @@ const Login = () => {
   const navigate = useNavigate();
   const isLogin = useLocation().pathname !== '/register';
   const [formData, setFormData] = useState(emptyForm);
+  const [twoFactorCode, setTwoFactorCode] = useState('');
+  const [requiresTwoFactor, setRequiresTwoFactor] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -39,11 +42,18 @@ const Login = () => {
   const handleSubmit = async (event) => {
     event.preventDefault();
     setError('');
+    if (!isLogin) {
+      const validationError = validateRegistration(formData);
+      if (validationError) {
+        setError(validationError);
+        return;
+      }
+    }
     setLoading(true);
 
     try {
       const { data: user } = isLogin
-        ? await authAPI.login({ email: formData.email, password: formData.password })
+        ? await authAPI.login({ email: formData.email, password: formData.password, twoFactorCode: requiresTwoFactor ? twoFactorCode : undefined })
         : await authAPI.register(formData);
       if (!user.accessToken) {
         throw new Error('Secure sign-in could not be established. Please try again.');
@@ -53,7 +63,13 @@ const Login = () => {
       localStorage.setItem('user', JSON.stringify(userProfile));
       navigate(userProfile.role === 'ADMIN' ? '/admin/dashboard' : '/student/dashboard', { replace: true });
     } catch (requestError) {
-      setError(getAuthErrorMessage(requestError, isLogin ? 'login' : 'register'));
+      const message = getAuthErrorMessage(requestError, isLogin ? 'login' : 'register');
+      if (isLogin && /two-factor authentication code is required/i.test(message)) {
+        setRequiresTwoFactor(true);
+        setError('Enter the code from your authenticator app to finish signing in.');
+      } else {
+        setError(message);
+      }
     } finally {
       setLoading(false);
     }
@@ -101,14 +117,14 @@ const Login = () => {
                     </select>
                   </div>
                   <div>
-                    <label htmlFor="idNumber" className="mb-1.5 block text-sm font-medium text-gray-200">ID or passport number</label>
-                    <input id="idNumber" name="idNumber" autoComplete="off" value={formData.idNumber} onChange={handleChange} className="input-field" required />
+                                          <label htmlFor="idNumber" className="mb-1.5 block text-sm font-medium text-gray-200">ID or passport number</label>
+                    <input id="idNumber" name="idNumber" autoComplete="off" value={formData.idNumber} onChange={handleChange} className="input-field" placeholder={formData.identityDocumentType === 'PASSPORT' ? 'Passport number' : '13-digit SA ID number'} required />
                   </div>
                 </div>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
                     <label htmlFor="phoneNumber" className="mb-1.5 block text-sm font-medium text-gray-200">Cellphone number</label>
-                    <input id="phoneNumber" name="phoneNumber" type="tel" autoComplete="tel" value={formData.phoneNumber} onChange={handleChange} className="input-field" required />
+                    <input id="phoneNumber" name="phoneNumber" type="tel" autoComplete="tel" value={formData.phoneNumber} onChange={handleChange} className="input-field" placeholder="082 123 4567" required />
                   </div>
                   <div>
                     <label htmlFor="schoolName" className="mb-1.5 block text-sm font-medium text-gray-200">School or last institution</label>
@@ -146,7 +162,7 @@ const Login = () => {
                     </div>
                     <div>
                       <label htmlFor="guardianPhone" className="mb-1.5 block text-sm text-gray-300">Cellphone number</label>
-                      <input id="guardianPhone" name="guardianPhone" type="tel" value={formData.guardianPhone} onChange={handleChange} className="input-field" />
+                      <input id="guardianPhone" name="guardianPhone" type="tel" value={formData.guardianPhone} onChange={handleChange} className="input-field" placeholder="082 123 4567" />
                     </div>
                   </div>
                 </div>
@@ -158,15 +174,50 @@ const Login = () => {
               <input id="email" name="email" type="email" autoComplete="email" value={formData.email} onChange={handleChange} className="input-field" required />
             </div>
             <div>
-              <label htmlFor="password" className="mb-1.5 block text-sm font-medium text-gray-200">Password</label>
-              <input id="password" name="password" type="password" autoComplete={isLogin ? 'current-password' : 'new-password'} value={formData.password} onChange={handleChange} className="input-field" required />
+              <div className="mb-1.5 flex items-center justify-between gap-3">
+                <label htmlFor="password" className="block text-sm font-medium text-gray-200">Password</label>
+                {isLogin && (
+                  <Link to="/forgot-password" className="text-xs font-medium text-primary-blue hover:text-blue-300">
+                    Forgot password?
+                  </Link>
+                )}
+              </div>
+              <input
+                id="password"
+                name="password"
+                type="password"
+                autoComplete={isLogin ? 'current-password' : 'new-password'}
+                value={formData.password}
+                onChange={handleChange}
+                minLength={isLogin ? undefined : 8}
+                className="input-field"
+                required
+              />
+              {!isLogin && <p className="mt-1.5 text-xs text-gray-500">Use at least 8 characters.</p>}
             </div>
 
             {!isLogin && (
-              <p className="text-xs leading-5 text-amber-200/80">
-                This is a development prototype. Use test information only; uploaded files are stored with your profile for FuturePath staff to review.
+              <p className="text-xs leading-5 text-gray-400">
+                Your details and uploaded files are used only to prepare and manage your FuturePath requests.
               </p>
             )}
+            {isLogin && requiresTwoFactor && (
+              <div>
+                <label htmlFor="twoFactorCode" className="mb-1.5 block text-sm font-medium text-gray-200">Authenticator code</label>
+                <input
+                  id="twoFactorCode"
+                  name="twoFactorCode"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  value={twoFactorCode}
+                  onChange={(event) => setTwoFactorCode(event.target.value)}
+                  className="input-field"
+                  placeholder="6-digit code"
+                  required
+                />
+              </div>
+            )}
+
             <button type="submit" disabled={loading} className="btn-primary flex w-full items-center justify-center gap-2 disabled:cursor-not-allowed disabled:opacity-60">
               {isLogin ? <LogIn size={18} aria-hidden="true" /> : <UserPlus size={18} aria-hidden="true" />}
               {loading ? 'Please wait…' : isLogin ? 'Sign in' : 'Create student account'}

@@ -8,7 +8,7 @@ import com.futurepath.entity.User;
 import com.futurepath.exception.AccountAccessException;
 import com.futurepath.repository.StudentRepository;
 import com.futurepath.repository.UserRepository;
-import lombok.RequiredArgsConstructor;
+import com.futurepath.validation.StudentInputValidator;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -19,13 +19,35 @@ import java.util.Objects;
 import java.util.Optional;
 
 @Service
-@RequiredArgsConstructor
 public class AuthService {
 
     private final UserRepository userRepository;
     private final StudentRepository studentRepository;
     private final PasswordEncoder passwordEncoder;
     private final SessionTokenService sessionTokenService;
+    private final TotpService totpService;
+
+    public record TwoFactorSetup(String secret, String otpAuthUri) {}
+
+    public AuthService(UserRepository userRepository,
+                       StudentRepository studentRepository,
+                       PasswordEncoder passwordEncoder,
+                       SessionTokenService sessionTokenService) {
+        this(userRepository, studentRepository, passwordEncoder, sessionTokenService, new TotpService());
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public AuthService(UserRepository userRepository,
+                       StudentRepository studentRepository,
+                       PasswordEncoder passwordEncoder,
+                       SessionTokenService sessionTokenService,
+                       TotpService totpService) {
+        this.userRepository = userRepository;
+        this.studentRepository = studentRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.sessionTokenService = sessionTokenService;
+        this.totpService = totpService;
+    }
 
     @Transactional
     public Optional<AuthResponseDTO> login(LoginRequestDTO request) {
@@ -52,6 +74,16 @@ public class AuthService {
             throw new AccountAccessException("This account has no configured role. Contact a FuturePath administrator.");
         }
 
+        if (Boolean.TRUE.equals(user.getTwoFactorEnabled())) {
+            String code = request.getTwoFactorCode();
+            if (code == null || code.isBlank()) {
+                throw new AccountAccessException("Two-factor authentication code is required.");
+            }
+            if (!totpService.verify(user.getTwoFactorSecret(), code)) {
+                throw new AccountAccessException("Invalid two-factor authentication code.");
+            }
+        }
+
         Long studentId = null;
         if (user.getRole() == User.UserRole.STUDENT) {
             studentId = studentRepository.findByEmailIgnoreCase(user.getEmail())
@@ -68,11 +100,20 @@ public class AuthService {
 
     @Transactional
     public AuthResponseDTO registerStudent(RegistrationRequestDTO request) {
+        StudentInputValidator.validatePassword(request.getPassword());
+        String idNumber = StudentInputValidator.validateIdentityNumber(
+                request.getIdentityDocumentType(), request.getIdNumber());
+        String phoneNumber = StudentInputValidator.normalizePhone(
+                request.getPhoneNumber(), "Cellphone number");
+        String guardianPhone = request.getGuardianPhone() == null || request.getGuardianPhone().isBlank()
+                ? null
+                : StudentInputValidator.normalizePhone(request.getGuardianPhone(), "Parent or guardian phone number");
+
         String email = request.getEmail().trim().toLowerCase(Locale.ROOT);
         if (userRepository.existsByEmailIgnoreCase(email) || studentRepository.existsByEmailIgnoreCase(email)) {
             throw new IllegalArgumentException("An account already exists for this email");
         }
-        if (studentRepository.existsByIdNumber(request.getIdNumber())) {
+        if (studentRepository.existsByIdNumber(idNumber)) {
             throw new IllegalArgumentException("An account already exists for this ID or passport number");
         }
 
@@ -81,15 +122,15 @@ public class AuthService {
         student.setFirstName(nameParts[0]);
         student.setLastName(nameParts.length > 1 ? nameParts[1] : "");
         student.setEmail(email);
-        student.setPhoneNumber(request.getPhoneNumber());
+        student.setPhoneNumber(phoneNumber);
         student.setIdentityDocumentType(request.getIdentityDocumentType());
-        student.setIdNumber(request.getIdNumber());
+        student.setIdNumber(idNumber);
         student.setSchoolName(request.getSchoolName());
         student.setGradeLevel(request.getGradeLevel());
         student.setProvince(request.getProvince());
         student.setResidentialAddress(request.getResidentialAddress());
         student.setGuardianName(request.getGuardianName());
-        student.setGuardianPhone(request.getGuardianPhone());
+        student.setGuardianPhone(guardianPhone);
         Student savedStudent = studentRepository.save(student);
 
         User user = new User();
@@ -112,6 +153,54 @@ public class AuthService {
         return password != null && (password.startsWith("$2a$")
                 || password.startsWith("$2b$")
                 || password.startsWith("$2y$"));
+    }
+
+    @Transactional(readOnly = true)
+    public boolean isTwoFactorEnabled(Long userId) {
+        return userRepository.findById(userId)
+                .map(user -> Boolean.TRUE.equals(user.getTwoFactorEnabled()))
+                .orElse(false);
+    }
+
+    @Transactional
+    public TwoFactorSetup setupTwoFactor(Long userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new AccountAccessException("Account not found."));
+        String secret = totpService.generateSecret();
+        user.setTwoFactorSecret(secret);
+        user.setTwoFactorEnabled(false);
+        userRepository.save(user);
+        String uri = totpService.otpAuthUri("FuturePath", user.getEmail(), secret);
+        return new TwoFactorSetup(secret, uri);
+    }
+
+    @Transactional
+    public void verifyAndEnableTwoFactor(Long userId, String code) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new AccountAccessException("Account not found."));
+        if (user.getTwoFactorSecret() == null || user.getTwoFactorSecret().isBlank()) {
+            throw new AccountAccessException("Two-factor setup has not been started.");
+        }
+        if (!totpService.verify(user.getTwoFactorSecret(), code)) {
+            throw new AccountAccessException("Invalid two-factor authentication code.");
+        }
+        user.setTwoFactorEnabled(true);
+        userRepository.save(user);
+    }
+
+    @Transactional
+    public void disableTwoFactor(Long userId, String code) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new AccountAccessException("Account not found."));
+        if (!Boolean.TRUE.equals(user.getTwoFactorEnabled())) {
+            return;
+        }
+        if (!totpService.verify(user.getTwoFactorSecret(), code)) {
+            throw new AccountAccessException("Invalid two-factor authentication code.");
+        }
+        user.setTwoFactorEnabled(false);
+        user.setTwoFactorSecret(null);
+        userRepository.save(user);
     }
 
     private AuthResponseDTO toResponse(

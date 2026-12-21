@@ -133,7 +133,7 @@ class AuthServiceTest {
         request.setPassword("new-password");
         request.setIdentityDocumentType("PASSPORT");
         request.setIdNumber("P123456");
-        request.setPhoneNumber("0000000000");
+        request.setPhoneNumber("0821234567");
 
         AuthResponseDTO response = authService.registerStudent(request);
 

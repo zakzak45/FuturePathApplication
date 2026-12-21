@@ -42,10 +42,10 @@ public class DataInitializer implements CommandLineRunner {
     @Value("${app.demo.admin-password:}")
     private String adminPassword;
 
-    @Value("${app.demo.admin2-email:admin2@futurepath.co.za}")
+    @Value("${app.demo.admin2-email:}")
     private String admin2Email;
 
-    @Value("${app.demo.admin2-password:admin123}")
+    @Value("${app.demo.admin2-password:}")
     private String admin2Password;
 
     @Value("${app.demo.student-email:}")
@@ -63,31 +63,41 @@ public class DataInitializer implements CommandLineRunner {
     }
 
     private void initializeUsers() {
+        boolean adminPartiallyConfigured = hasText(adminEmail) != hasText(adminPassword);
+        boolean studentPartiallyConfigured = hasText(studentEmail) != hasText(studentPassword);
+        if (adminPartiallyConfigured || studentPartiallyConfigured) {
+            throw new IllegalStateException("Demo credentials must be fully configured or left empty.");
+        }
+
         boolean hasAdminCredentials = hasText(adminEmail) && hasText(adminPassword);
-        
-        if (!hasAdminCredentials) {
+        boolean hasStudentCredentials = hasText(studentEmail) && hasText(studentPassword);
+        if (!hasAdminCredentials && !hasStudentCredentials) {
             log.info("Skipping demo account initialization; demo credentials are not configured.");
             return;
         }
 
-        // Create first admin account
-        User admin1 = new User();
-        admin1.setEmail(adminEmail);
-        admin1.setPassword(passwordEncoder.encode(adminPassword));
-        admin1.setName("FuturePath Admin");
-        admin1.setRole(User.UserRole.ADMIN);
-        admin1.setIsActive(true);
+        List<User> users = new ArrayList<>();
+        if (hasAdminCredentials) {
+            User admin = new User();
+            admin.setEmail(adminEmail);
+            admin.setPassword(passwordEncoder.encode(adminPassword));
+            admin.setName("FuturePath Admin");
+            admin.setRole(User.UserRole.ADMIN);
+            admin.setIsActive(true);
+            users.add(admin);
+        }
+        if (hasStudentCredentials) {
+            User student = new User();
+            student.setEmail(studentEmail);
+            student.setPassword(passwordEncoder.encode(studentPassword));
+            student.setName("FuturePath Student");
+            student.setRole(User.UserRole.STUDENT);
+            student.setIsActive(true);
+            users.add(student);
+        }
 
-        // Create second admin account
-        User admin2 = new User();
-        admin2.setEmail(admin2Email);
-        admin2.setPassword(passwordEncoder.encode(admin2Password));
-        admin2.setName("FuturePath Admin 2");
-        admin2.setRole(User.UserRole.ADMIN);
-        admin2.setIsActive(true);
-
-        userRepository.saveAll(Arrays.asList(admin1, admin2));
-        log.info("Created 2 admin accounts for FuturePath");
+        userRepository.saveAll(users);
+        log.info("Created {} demo account(s) for FuturePath", users.size());
     }
 
     private boolean hasText(String value) {

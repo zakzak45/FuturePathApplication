@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Download, FileText, LogOut, Eye } from 'lucide-react';
-import { applicationRequestAPI, authAPI, studentDocumentAPI } from '../services/api';
+import { applicationRequestAPI, adminStudentAPI, authAPI, studentDocumentAPI } from '../services/api';
 import { saveBlobAsFile } from '../utils/downloadFile';
 
 const AdminDashboard = () => {
@@ -10,6 +10,7 @@ const AdminDashboard = () => {
   const [requests, setRequests] = useState([]);
   const [allStudentDocuments, setAllStudentDocuments] = useState([]);
   const [studentDocuments, setStudentDocuments] = useState([]);
+  const [students, setStudents] = useState([]);
   const [filter, setFilter] = useState('ALL');
   const [selectedRequest, setSelectedRequest] = useState(null);
   const [showDetailModal, setShowDetailModal] = useState(false);
@@ -26,6 +27,7 @@ const AdminDashboard = () => {
     setUser(userData);
     fetchRequests();
     fetchAllStudentDocuments();
+    fetchStudents();
   }, [navigate]);
 
   const fetchRequests = async () => {
@@ -43,6 +45,27 @@ const AdminDashboard = () => {
       setAllStudentDocuments(response.data);
     } catch (error) {
       setError(error.response?.data?.message || 'Could not load student documents.');
+    }
+  };
+
+  const fetchStudents = async () => {
+    try {
+      const response = await adminStudentAPI.getAll();
+      setStudents(response.data);
+    } catch (error) {
+      setError(error.response?.data?.message || 'Could not load students.');
+    }
+  };
+
+  const handleDeleteStudent = async (studentId) => {
+    if (!window.confirm('Remove this student and their requests?')) return;
+    try {
+      await adminStudentAPI.delete(studentId);
+      setStudents((current) => current.filter((student) => student.id !== studentId));
+      setNotice('Student removed.');
+      fetchRequests();
+    } catch (error) {
+      setError(error.response?.data?.message || 'Could not remove this student.');
     }
   };
 
@@ -263,6 +286,54 @@ const AdminDashboard = () => {
                           className="inline-flex items-center gap-1 text-xs text-blue-300 hover:text-white"
                         >
                           <Download size={14} aria-hidden="true" /> Download
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
+        <section className="card mb-8">
+          <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 className="text-xl font-semibold">Students</h2>
+              <p className="mt-1 text-sm text-gray-400">Student accounts registered in FuturePath.</p>
+            </div>
+            <span className="rounded-full bg-primary-blue/10 px-3 py-1 text-xs text-blue-200">
+              {students.length} registered
+            </span>
+          </div>
+          {students.length === 0 ? (
+            <p className="rounded-lg bg-dark-accent p-4 text-sm text-gray-400">No students have registered yet.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[640px] text-left text-sm">
+                <thead>
+                  <tr className="border-b border-gray-700 text-xs uppercase text-gray-500">
+                    <th className="px-3 py-2">Name</th>
+                    <th className="px-3 py-2">Email</th>
+                    <th className="px-3 py-2">Phone</th>
+                    <th className="px-3 py-2">ID / passport</th>
+                    <th className="px-3 py-2">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-800">
+                  {students.map((student) => (
+                    <tr key={student.id} className="text-gray-200">
+                      <td className="px-3 py-3">{student.firstName} {student.lastName}</td>
+                      <td className="px-3 py-3">{student.email}</td>
+                      <td className="px-3 py-3">{student.phoneNumber}</td>
+                      <td className="px-3 py-3">{student.idNumber}</td>
+                      <td className="px-3 py-3">
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteStudent(student.id)}
+                          className="text-red-300 hover:text-red-200 text-xs"
+                        >
+                          Remove
                         </button>
                       </td>
                     </tr>

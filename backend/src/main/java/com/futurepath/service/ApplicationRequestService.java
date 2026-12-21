@@ -35,6 +35,7 @@ public class ApplicationRequestService {
     private final InstitutionRepository institutionRepository;
     private final InstitutionCourseRepository courseRepository;
     private final BursaryRepository bursaryRepository;
+    private final NotificationService notificationService;
 
     @Value("${app.pricing.university}")
     private Integer universityPrice;
@@ -255,6 +256,7 @@ public class ApplicationRequestService {
         }
         
         ApplicationRequest updatedRequest = requestRepository.save(request);
+        notificationService.notifyApplicationStatusChanged(updatedRequest);
         return convertToDTO(updatedRequest);
     }
 
@@ -282,6 +284,7 @@ public class ApplicationRequestService {
         request.setStatus(ApplicationRequest.RequestStatus.IN_PROGRESS);
         
         ApplicationRequest updatedRequest = requestRepository.save(request);
+        notificationService.notifyApplicationStatusChanged(updatedRequest);
         return convertToDTO(updatedRequest);
     }
     

@@ -1,0 +1,15 @@
+# Secrets and local config
+backend/.env.local
+.env
+.env.local
+*.pem
+*.key
+
+# Build outputs
+backend/target/
+frontend/dist/
+frontend/node_modules/
+node_modules/
+
+# Logs
+*.log
