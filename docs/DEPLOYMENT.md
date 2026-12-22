@@ -45,3 +45,4 @@ This guide deploys FuturePath with the included Render configuration.
 - The backend uses an in-memory H2 database by default. In production, always set `DATABASE_URL` to PostgreSQL.
 - Secrets must not be committed. See `docs/SECRETS.md`.
 - The Dockerfile currently targets Java 17. Update it to Java 21 to match the project.
+- To deploy the backend on Oracle Cloud instead of Render, see `docs/ORACLE_CLOUD.md`.
