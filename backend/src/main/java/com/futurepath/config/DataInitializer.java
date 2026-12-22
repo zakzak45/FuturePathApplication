@@ -42,12 +42,6 @@ public class DataInitializer implements CommandLineRunner {
     @Value("${app.demo.admin-password:}")
     private String adminPassword;
 
-    @Value("${app.demo.admin2-email:}")
-    private String admin2Email;
-
-    @Value("${app.demo.admin2-password:}")
-    private String admin2Password;
-
     @Value("${app.demo.student-email:}")
     private String studentEmail;
 
@@ -57,9 +51,7 @@ public class DataInitializer implements CommandLineRunner {
     @Override
     public void run(String... args) {
         initializeInstitutions();
-        if (userRepository.count() == 0) {
-            initializeUsers();
-        }
+        initializeUsers();
     }
 
     private void initializeUsers() {
@@ -69,35 +61,35 @@ public class DataInitializer implements CommandLineRunner {
             throw new IllegalStateException("Demo credentials must be fully configured or left empty.");
         }
 
-        boolean hasAdminCredentials = hasText(adminEmail) && hasText(adminPassword);
-        boolean hasStudentCredentials = hasText(studentEmail) && hasText(studentPassword);
-        if (!hasAdminCredentials && !hasStudentCredentials) {
-            log.info("Skipping demo account initialization; demo credentials are not configured.");
-            return;
-        }
-
         List<User> users = new ArrayList<>();
-        if (hasAdminCredentials) {
-            User admin = new User();
-            admin.setEmail(adminEmail);
-            admin.setPassword(passwordEncoder.encode(adminPassword));
-            admin.setName("FuturePath Admin");
-            admin.setRole(User.UserRole.ADMIN);
-            admin.setIsActive(true);
-            users.add(admin);
+        if (hasText(adminEmail) && hasText(adminPassword)) {
+            createUserIfMissing(adminEmail, adminPassword, "FuturePath Admin", User.UserRole.ADMIN, users);
         }
-        if (hasStudentCredentials) {
-            User student = new User();
-            student.setEmail(studentEmail);
-            student.setPassword(passwordEncoder.encode(studentPassword));
-            student.setName("FuturePath Student");
-            student.setRole(User.UserRole.STUDENT);
-            student.setIsActive(true);
-            users.add(student);
+        if (hasText(studentEmail) && hasText(studentPassword)) {
+            createUserIfMissing(studentEmail, studentPassword, "FuturePath Student", User.UserRole.STUDENT, users);
+        }
+        if (users.isEmpty()) {
+            log.info("Skipping demo account initialization; configured accounts already exist or credentials are not configured.");
+            return;
         }
 
         userRepository.saveAll(users);
         log.info("Created {} demo account(s) for FuturePath", users.size());
+    }
+
+    private void createUserIfMissing(String email, String password, String name, User.UserRole role, List<User> users) {
+        String normalizedEmail = email.trim();
+        if (userRepository.findByEmailIgnoreCase(normalizedEmail).isPresent()) {
+            log.info("Skipping configured {} account; a user with that email already exists.", role);
+            return;
+        }
+        User user = new User();
+        user.setEmail(normalizedEmail);
+        user.setPassword(passwordEncoder.encode(password));
+        user.setName(name);
+        user.setRole(role);
+        user.setIsActive(true);
+        users.add(user);
     }
 
     private boolean hasText(String value) {

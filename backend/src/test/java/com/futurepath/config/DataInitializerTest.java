@@ -63,7 +63,6 @@ class DataInitializerTest {
         existingInstitution.setType(Institution.InstitutionType.UNIVERSITY);
         existingInstitution.setApsSubjectsToCount(6);
         when(institutionRepository.findAll()).thenReturn(List.of(existingInstitution));
-        when(userRepository.count()).thenReturn(1L);
 
         dataInitializer.run();
 
@@ -105,7 +104,6 @@ class DataInitializerTest {
         when(institutionRepository.findAll()).thenReturn(List.of(wits));
         when(institutionRepository.findByCode("WITS")).thenReturn(java.util.Optional.of(wits));
         when(institutionCourseRepository.findByInstitutionIdOrderByNameAsc(13L)).thenReturn(List.of());
-        when(userRepository.count()).thenReturn(1L);
 
         dataInitializer.run();
 
@@ -131,7 +129,6 @@ class DataInitializerTest {
     @Test
     void skipsDemoUsersWhenCredentialsAreNotConfigured() {
         when(institutionRepository.findAll()).thenReturn(List.of());
-        when(userRepository.count()).thenReturn(0L);
 
         dataInitializer.run();
 
@@ -150,7 +147,6 @@ class DataInitializerTest {
         ReflectionTestUtils.setField(dataInitializer, "studentEmail", studentEmail);
         ReflectionTestUtils.setField(dataInitializer, "studentPassword", studentPassword);
         when(institutionRepository.findAll()).thenReturn(List.of());
-        when(userRepository.count()).thenReturn(0L);
         when(passwordEncoder.encode(adminPassword)).thenReturn("hashed-admin");
         when(passwordEncoder.encode(studentPassword)).thenReturn("hashed-student");
 
@@ -168,10 +164,31 @@ class DataInitializerTest {
     }
 
     @Test
+    void doesNotChangeExistingUserWhenEmailMatchesConfiguredAdmin() {
+        User existing = new User();
+        existing.setEmail("admin@example.invalid");
+        existing.setPassword("$2a$10$existinghash");
+        existing.setRole(User.UserRole.STUDENT);
+        existing.setIsActive(false);
+        ReflectionTestUtils.setField(dataInitializer, "adminEmail", "admin@example.invalid");
+        ReflectionTestUtils.setField(dataInitializer, "adminPassword", "strong-password");
+        when(institutionRepository.findAll()).thenReturn(List.of());
+        when(userRepository.findByEmailIgnoreCase("admin@example.invalid"))
+                .thenReturn(java.util.Optional.of(existing));
+
+        dataInitializer.run();
+
+        assertEquals(User.UserRole.STUDENT, existing.getRole());
+        assertEquals("$2a$10$existinghash", existing.getPassword());
+        org.junit.jupiter.api.Assertions.assertFalse(existing.getIsActive());
+        verify(passwordEncoder, never()).encode(any());
+        verify(userRepository, never()).saveAll(any());
+    }
+
+    @Test
     void rejectsPartiallyConfiguredDemoCredentials() {
         ReflectionTestUtils.setField(dataInitializer, "adminEmail", "admin@example.invalid");
         when(institutionRepository.findAll()).thenReturn(List.of());
-        when(userRepository.count()).thenReturn(0L);
 
         assertThrows(IllegalStateException.class, () -> dataInitializer.run());
 
