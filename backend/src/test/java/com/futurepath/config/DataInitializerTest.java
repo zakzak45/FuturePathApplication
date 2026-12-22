@@ -5,7 +5,6 @@ import com.futurepath.entity.InstitutionCourse;
 import com.futurepath.entity.User;
 import com.futurepath.repository.InstitutionCourseRepository;
 import com.futurepath.repository.InstitutionRepository;
-import com.futurepath.repository.StudentRepository;
 import com.futurepath.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -22,10 +21,12 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 import java.util.UUID;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -39,9 +40,6 @@ class DataInitializerTest {
 
     @Mock
     private InstitutionCourseRepository institutionCourseRepository;
-
-    @Mock
-    private StudentRepository studentRepository;
 
     @Mock
     private UserRepository userRepository;
@@ -132,67 +130,97 @@ class DataInitializerTest {
 
         dataInitializer.run();
 
-        verify(userRepository, never()).saveAll(any());
-        verify(studentRepository, never()).save(any());
+        verify(userRepository, never()).save(any());
     }
 
     @Test
-    void seedsDemoUsersUsingConfiguredCredentials() {
+    void skipsInitialAdminProvisioningWhenCredentialsNotConfigured() {
+        when(institutionRepository.findAll()).thenReturn(List.of());
+        ReflectionTestUtils.setField(dataInitializer, "initialAdminEmail", "");
+        ReflectionTestUtils.setField(dataInitializer, "initialAdminPassword", "");
+
+        dataInitializer.run();
+
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void provisionesInitialAdminWithConfiguredCredentials() {
         String adminEmail = "admin-" + UUID.randomUUID() + "@example.invalid";
         String adminPassword = UUID.randomUUID().toString();
-        String studentEmail = "student-" + UUID.randomUUID() + "@example.invalid";
-        String studentPassword = UUID.randomUUID().toString();
-        ReflectionTestUtils.setField(dataInitializer, "adminEmail", adminEmail);
-        ReflectionTestUtils.setField(dataInitializer, "adminPassword", adminPassword);
-        ReflectionTestUtils.setField(dataInitializer, "studentEmail", studentEmail);
-        ReflectionTestUtils.setField(dataInitializer, "studentPassword", studentPassword);
+        ReflectionTestUtils.setField(dataInitializer, "initialAdminEmail", adminEmail);
+        ReflectionTestUtils.setField(dataInitializer, "initialAdminPassword", adminPassword);
         when(institutionRepository.findAll()).thenReturn(List.of());
+        when(userRepository.findByEmailIgnoreCase(adminEmail.toLowerCase())).thenReturn(Optional.empty());
         when(passwordEncoder.encode(adminPassword)).thenReturn("hashed-admin");
-        when(passwordEncoder.encode(studentPassword)).thenReturn("hashed-student");
 
         dataInitializer.run();
 
-        @SuppressWarnings("unchecked")
-        ArgumentCaptor<Iterable<User>> savedUsers = ArgumentCaptor.forClass(Iterable.class);
-        verify(userRepository).saveAll(savedUsers.capture());
-        List<User> users = StreamSupport.stream(savedUsers.getValue().spliterator(), false).toList();
-        assertEquals(Set.of(adminEmail, studentEmail), users.stream()
-                .map(User::getEmail)
-                .collect(Collectors.toSet()));
-        assertTrue(users.stream().anyMatch(user -> "hashed-admin".equals(user.getPassword())));
-        assertTrue(users.stream().anyMatch(user -> "hashed-student".equals(user.getPassword())));
+        ArgumentCaptor<User> savedUser = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(savedUser.capture());
+        User admin = savedUser.getValue();
+        assertEquals(adminEmail.toLowerCase(), admin.getEmail());
+        assertEquals("hashed-admin", admin.getPassword());
+        assertEquals(User.UserRole.ADMIN, admin.getRole());
+        assertTrue(admin.getIsActive());
+        assertFalse(admin.getTwoFactorEnabled());
     }
 
     @Test
-    void doesNotChangeExistingUserWhenEmailMatchesConfiguredAdmin() {
+    void skipsProvisioningIfAdminWithSameEmailAlreadyExists() {
+        String adminEmail = "admin@example.invalid";
         User existing = new User();
-        existing.setEmail("admin@example.invalid");
+        existing.setEmail(adminEmail);
         existing.setPassword("$2a$10$existinghash");
-        existing.setRole(User.UserRole.STUDENT);
-        existing.setIsActive(false);
-        ReflectionTestUtils.setField(dataInitializer, "adminEmail", "admin@example.invalid");
-        ReflectionTestUtils.setField(dataInitializer, "adminPassword", "strong-password");
+        existing.setRole(User.UserRole.ADMIN);
+        existing.setIsActive(true);
+
+        ReflectionTestUtils.setField(dataInitializer, "initialAdminEmail", adminEmail);
+        ReflectionTestUtils.setField(dataInitializer, "initialAdminPassword", "strong-password");
         when(institutionRepository.findAll()).thenReturn(List.of());
-        when(userRepository.findByEmailIgnoreCase("admin@example.invalid"))
-                .thenReturn(java.util.Optional.of(existing));
+        when(userRepository.findByEmailIgnoreCase(adminEmail)).thenReturn(Optional.of(existing));
 
         dataInitializer.run();
 
-        assertEquals(User.UserRole.STUDENT, existing.getRole());
-        assertEquals("$2a$10$existinghash", existing.getPassword());
-        org.junit.jupiter.api.Assertions.assertFalse(existing.getIsActive());
         verify(passwordEncoder, never()).encode(any());
-        verify(userRepository, never()).saveAll(any());
+        verify(userRepository, never()).save(any());
     }
 
     @Test
-    void rejectsPartiallyConfiguredDemoCredentials() {
-        ReflectionTestUtils.setField(dataInitializer, "adminEmail", "admin@example.invalid");
+    void throwsExceptionIfEmailConfiguredButPasswordNotConfigured() {
+        ReflectionTestUtils.setField(dataInitializer, "initialAdminEmail", "admin@example.invalid");
+        ReflectionTestUtils.setField(dataInitializer, "initialAdminPassword", "");
         when(institutionRepository.findAll()).thenReturn(List.of());
 
         assertThrows(IllegalStateException.class, () -> dataInitializer.run());
 
-        verify(userRepository, never()).saveAll(any());
-        verify(studentRepository, never()).save(any());
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void throwsExceptionIfPasswordConfiguredButEmailNotConfigured() {
+        ReflectionTestUtils.setField(dataInitializer, "initialAdminEmail", "");
+        ReflectionTestUtils.setField(dataInitializer, "initialAdminPassword", "strong-password");
+        when(institutionRepository.findAll()).thenReturn(List.of());
+
+        assertThrows(IllegalStateException.class, () -> dataInitializer.run());
+
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void throwsExceptionIfAdminEmailMatchesNonAdminUser() {
+        User existing = new User();
+        existing.setEmail("admin@example.invalid");
+        existing.setRole(User.UserRole.STUDENT);
+
+        ReflectionTestUtils.setField(dataInitializer, "initialAdminEmail", "admin@example.invalid");
+        ReflectionTestUtils.setField(dataInitializer, "initialAdminPassword", "strong-password");
+        when(institutionRepository.findAll()).thenReturn(List.of());
+        when(userRepository.findByEmailIgnoreCase("admin@example.invalid")).thenReturn(Optional.of(existing));
+
+        assertThrows(IllegalStateException.class, () -> dataInitializer.run());
+
+        verify(userRepository, never()).save(any());
     }
 }

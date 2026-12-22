@@ -1,26 +1,28 @@
+
 package com.futurepath.config;
 
 import com.futurepath.entity.Institution;
 import com.futurepath.entity.ApsMarkBand;
 import com.futurepath.entity.CourseSubjectRequirement;
 import com.futurepath.entity.InstitutionCourse;
-import com.futurepath.entity.Student;
 import com.futurepath.entity.User;
+
 import com.futurepath.repository.InstitutionCourseRepository;
 import com.futurepath.repository.InstitutionRepository;
-import com.futurepath.repository.StudentRepository;
 import com.futurepath.repository.UserRepository;
+
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
-import java.util.Arrays;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
@@ -32,72 +34,90 @@ public class DataInitializer implements CommandLineRunner {
 
     private final InstitutionRepository institutionRepository;
     private final InstitutionCourseRepository institutionCourseRepository;
-    private final StudentRepository studentRepository;
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
 
-    @Value("${app.demo.admin-email:}")
-    private String adminEmail;
+    @Value("${app.security.initial-admin.email:}")
+    private String initialAdminEmail;
 
-    @Value("${app.demo.admin-password:}")
-    private String adminPassword;
-
-    @Value("${app.demo.student-email:}")
-    private String studentEmail;
-
-    @Value("${app.demo.student-password:}")
-    private String studentPassword;
+    @Value("${app.security.initial-admin.password:}")
+    private String initialAdminPassword;
 
     @Override
     public void run(String... args) {
+
         initializeInstitutions();
-        initializeUsers();
+
+        provisionInitialAdmin();
     }
 
-    private void initializeUsers() {
-        boolean adminPartiallyConfigured = hasText(adminEmail) != hasText(adminPassword);
-        boolean studentPartiallyConfigured = hasText(studentEmail) != hasText(studentPassword);
-        if (adminPartiallyConfigured || studentPartiallyConfigured) {
-            throw new IllegalStateException("Demo credentials must be fully configured or left empty.");
+    // ==========================================
+    // INITIAL ADMINISTRATOR PROVISIONING
+    // ==========================================
+
+    private void provisionInitialAdmin() {
+
+        boolean emailConfigured = hasText(initialAdminEmail);
+        boolean passwordConfigured = hasText(initialAdminPassword);
+
+        if (emailConfigured != passwordConfigured) {
+            throw new IllegalStateException(
+                    "Initial administrator email and password must both be configured."
+            );
         }
 
-        List<User> users = new ArrayList<>();
-        if (hasText(adminEmail) && hasText(adminPassword)) {
-            createUserIfMissing(adminEmail, adminPassword, "FuturePath Admin", User.UserRole.ADMIN, users);
-        }
-        if (hasText(studentEmail) && hasText(studentPassword)) {
-            createUserIfMissing(studentEmail, studentPassword, "FuturePath Student", User.UserRole.STUDENT, users);
-        }
-        if (users.isEmpty()) {
-            log.info("Skipping demo account initialization; configured accounts already exist or credentials are not configured.");
+        if (!emailConfigured) {
+            log.info(
+                    "Initial administrator credentials not configured. Skipping provisioning."
+            );
             return;
         }
 
-        userRepository.saveAll(users);
-        log.info("Created {} demo account(s) for FuturePath", users.size());
-    }
+        String email = initialAdminEmail.trim().toLowerCase(Locale.ROOT);
 
-    private void createUserIfMissing(String email, String password, String name, User.UserRole role, List<User> users) {
-        String normalizedEmail = email.trim();
-        if (userRepository.findByEmailIgnoreCase(normalizedEmail).isPresent()) {
-            log.info("Skipping configured {} account; a user with that email already exists.", role);
+        var existingUser = userRepository.findByEmailIgnoreCase(email);
+
+        if (existingUser.isPresent()) {
+
+            User user = existingUser.get();
+
+            if (user.getRole() != User.UserRole.ADMIN) {
+                throw new IllegalStateException(
+                        "Configured administrator email already belongs to a non-admin account."
+                );
+            }
+
+            log.info("Initial administrator already exists. No changes made.");
+
             return;
         }
-        User user = new User();
-        user.setEmail(normalizedEmail);
-        user.setPassword(passwordEncoder.encode(password));
-        user.setName(name);
-        user.setRole(role);
-        user.setIsActive(true);
-        users.add(user);
+
+        User admin = new User();
+
+        admin.setEmail(email);
+        admin.setPassword(passwordEncoder.encode(initialAdminPassword));
+        admin.setName("FuturePath Administrator");
+        admin.setRole(User.UserRole.ADMIN);
+        admin.setIsActive(true);
+        admin.setTwoFactorEnabled(false);
+
+        userRepository.save(admin);
+
+        log.info("Initial administrator provisioned successfully.");
     }
 
     private boolean hasText(String value) {
         return value != null && !value.isBlank();
     }
 
+    // ==========================================
+    // INSTITUTION INITIALIZATION
+    // ==========================================
+
     private void initializeInstitutions() {
+
         List<Institution> institutions = List.of(
+
                 createInstitution("University of Johannesburg", "UJ", Institution.InstitutionType.UNIVERSITY),
                 createInstitution("University of the Free State", "UFS", Institution.InstitutionType.UNIVERSITY),
                 createInstitution("North-West University", "NWU", Institution.InstitutionType.UNIVERSITY),
@@ -127,56 +147,114 @@ public class DataInitializer implements CommandLineRunner {
                 createInstitution("Central Applications Office", "CAO", Institution.InstitutionType.CAO)
         );
 
-        Map<String, String> admissionsSources = OfficialAdmissionsSources.firstCohort().stream()
-                .collect(Collectors.toMap(
-                        OfficialAdmissionsSources.Source::institutionCode,
-                        source -> source.uri().toString()));
-        institutions.forEach(institution -> institution.setOfficialAdmissionsUrl(
-                admissionsSources.get(institution.getCode())));
-        institutions.forEach(institution -> institution.setAdmissionsSourceStatus(
-                admissionsSources.containsKey(institution.getCode()) ? "NOT_CHECKED" : "NOT_CONFIGURED"));
+        Map<String, String> admissionsSources =
+                OfficialAdmissionsSources.firstCohort().stream()
+                        .collect(Collectors.toMap(
+                                OfficialAdmissionsSources.Source::institutionCode,
+                                source -> source.uri().toString()
+                        ));
+
+        institutions.forEach(institution ->
+                institution.setOfficialAdmissionsUrl(
+                        admissionsSources.get(institution.getCode())
+                )
+        );
+
+        institutions.forEach(institution ->
+                institution.setAdmissionsSourceStatus(
+                        admissionsSources.containsKey(institution.getCode())
+                                ? "NOT_CHECKED"
+                                : "NOT_CONFIGURED"
+                )
+        );
+
         institutions.stream()
                 .filter(institution -> "WITS".equals(institution.getCode()))
                 .forEach(this::configureWitsApsRules);
 
-        Map<String, Institution> existingByCode = institutionRepository.findAll().stream()
-                .collect(Collectors.toMap(Institution::getCode, institution -> institution));
+        Map<String, Institution> existingByCode =
+                institutionRepository.findAll().stream()
+                        .collect(Collectors.toMap(
+                                Institution::getCode,
+                                institution -> institution
+                        ));
+
         List<Institution> changed = institutions.stream()
                 .map(institution -> {
-                    Institution existing = existingByCode.get(institution.getCode());
+
+                    Institution existing =
+                            existingByCode.get(institution.getCode());
+
                     if (existing == null) {
                         return institution;
                     }
-                    boolean sourceChanged = !Objects.equals(existing.getOfficialAdmissionsUrl(),
-                            institution.getOfficialAdmissionsUrl());
+
+                    boolean sourceChanged =
+                            !Objects.equals(
+                                    existing.getOfficialAdmissionsUrl(),
+                                    institution.getOfficialAdmissionsUrl()
+                            );
+
                     if (sourceChanged) {
-                        existing.setOfficialAdmissionsUrl(institution.getOfficialAdmissionsUrl());
+
+                        existing.setOfficialAdmissionsUrl(
+                                institution.getOfficialAdmissionsUrl()
+                        );
+
                         existing.setAdmissionsSourceCheckedAt(null);
-                        existing.setAdmissionsSourceStatus(institution.getAdmissionsSourceStatus());
+
+                        existing.setAdmissionsSourceStatus(
+                                institution.getAdmissionsSourceStatus()
+                        );
+
                         existing.setAdmissionsSourceMessage(null);
                     }
+
                     if ("WITS".equals(existing.getCode())) {
+
                         configureWitsApsRules(existing);
+
                         return existing;
                     }
-                    if (sourceChanged) return existing;
+
+                    if (sourceChanged) {
+                        return existing;
+                    }
+
                     if (existing.getAdmissionsSourceStatus() == null) {
-                        existing.setAdmissionsSourceStatus(institution.getAdmissionsSourceStatus());
+
+                        existing.setAdmissionsSourceStatus(
+                                institution.getAdmissionsSourceStatus()
+                        );
+
                         return existing;
                     }
+
                     return null;
                 })
                 .filter(Objects::nonNull)
                 .toList();
+
         institutionRepository.saveAll(changed);
-        institutionRepository.findByCode("WITS").ifPresent(this::seedVerifiedWitsCourses);
+
+        institutionRepository.findByCode("WITS")
+                .ifPresent(this::seedVerifiedWitsCourses);
     }
 
+    // ==========================================
+    // WITS APS CONFIGURATION
+    // ==========================================
+
     private void configureWitsApsRules(Institution institution) {
+
         institution.setApsRulesVerified(true);
+
         institution.setApsSubjectsToCount(7);
+
         institution.setLifeOrientationCounts(true);
+
         institution.setApsMarkBands(List.of(
+
                 new ApsMarkBand(0, 39, 0),
                 new ApsMarkBand(40, 49, 3),
                 new ApsMarkBand(50, 59, 4),
@@ -184,57 +262,110 @@ public class DataInitializer implements CommandLineRunner {
                 new ApsMarkBand(70, 79, 6),
                 new ApsMarkBand(80, 89, 7),
                 new ApsMarkBand(90, 100, 8)
+
         ));
     }
 
+    // ==========================================
+    // WITS COURSE SEEDING
+    // ==========================================
+
     private void seedVerifiedWitsCourses(Institution institution) {
-        Map<String, InstitutionCourse> existingByName = institutionCourseRepository
-                .findByInstitutionIdOrderByNameAsc(institution.getId()).stream()
-                .collect(Collectors.toMap(
-                        course -> course.getName().toLowerCase(java.util.Locale.ROOT),
-                        course -> course));
+
+        Map<String, InstitutionCourse> existingByName =
+                institutionCourseRepository
+                        .findByInstitutionIdOrderByNameAsc(institution.getId())
+                        .stream()
+                        .collect(Collectors.toMap(
+                                course -> course.getName()
+                                        .toLowerCase(Locale.ROOT),
+                                course -> course
+                        ));
 
         for (WitsCourseData courseData : List.of(
+
                 new WitsCourseData(
                         "Bachelor of Commerce (Accounting)",
                         38,
-                        "https://www.wits.ac.za/course-finder/undergraduate/clm/accounting/"),
+                        "https://www.wits.ac.za/course-finder/undergraduate/clm/accounting/"
+                ),
+
                 new WitsCourseData(
                         "Bachelor of Commerce (General)",
                         38,
-                        "https://www.wits.ac.za/course-finder/undergraduate/clm/bcom/"),
+                        "https://www.wits.ac.za/course-finder/undergraduate/clm/bcom/"
+                ),
+
                 new WitsCourseData(
                         "Bachelor of Commerce (Economics)",
                         38,
-                        "https://www.wits.ac.za/course-finder/undergraduate/clm/economics/")
+                        "https://www.wits.ac.za/course-finder/undergraduate/clm/economics/"
+                )
+
         )) {
-            InstitutionCourse course = existingByName.get(courseData.name().toLowerCase(java.util.Locale.ROOT));
-            if (course != null && course.isRequirementsVerified()) continue;
+
+            InstitutionCourse course =
+                    existingByName.get(
+                            courseData.name().toLowerCase(Locale.ROOT)
+                    );
+
+            if (course != null && course.isRequirementsVerified()) {
+                continue;
+            }
+
             if (course == null) {
+
                 course = new InstitutionCourse();
+
                 course.setInstitution(institution);
+
                 course.setName(courseData.name());
             }
+
             course.setMinimumAps(courseData.minimumAps());
+
             course.setOfficialSourceUrl(courseData.sourceUrl());
+
             course.setRequirementsVerified(true);
+
             course.setRequirementsSourceCheckedAt(Instant.now());
+
             course.setSubjectRequirements(new ArrayList<>(List.of(
+
                     new CourseSubjectRequirement("English", 60),
+
                     new CourseSubjectRequirement("Mathematics", 60)
+
             )));
+
             institutionCourseRepository.save(course);
         }
     }
 
-    private record WitsCourseData(String name, int minimumAps, String sourceUrl) {
+
+
+    private record WitsCourseData(
+            String name,
+            int minimumAps,
+            String sourceUrl
+    ) {
     }
 
-    private Institution createInstitution(String name, String code, Institution.InstitutionType type) {
+
+    private Institution createInstitution(
+            String name,
+            String code,
+            Institution.InstitutionType type
+    ) {
+
         Institution institution = new Institution();
+
         institution.setName(name);
+
         institution.setCode(code);
+
         institution.setType(type);
+
         return institution;
     }
 }

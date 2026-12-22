@@ -7,7 +7,7 @@ spring:
       max-request-size: 11MB
   
   datasource:
-    url: "${DATABASE_URL:h2:mem:futurePathDb}"
+    url: "${DATABASE_URL:jdbc:h2:mem:futurePathDb}"
 
   mail:
     host: ${MAIL_HOST:}
