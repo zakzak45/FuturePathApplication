@@ -26,7 +26,6 @@ import java.util.List;
 
 @RestController
 @RequiredArgsConstructor
-@CrossOrigin(origins = "${cors.allowed-origins}")
 public class StudentDocumentController {
 
     private final StudentDocumentService documentService;

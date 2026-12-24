@@ -18,7 +18,6 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/application-requests")
 @RequiredArgsConstructor
-@CrossOrigin(origins = "${cors.allowed-origins}")
 public class ApplicationRequestController {
     
     private final ApplicationRequestService requestService;

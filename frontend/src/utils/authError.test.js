@@ -1,26 +1,24 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
+import { describe, it, expect } from 'vitest';
 import { getAuthErrorMessage } from './authError.js';
 
-test('reports invalid sign-in credentials specifically', () => {
-  assert.equal(
-    getAuthErrorMessage({ response: { status: 401, data: { error: 'Email or password is incorrect' } } }),
-    'Email or password is incorrect.',
-  );
-});
+describe('getAuthErrorMessage', () => {
+  it('reports invalid sign-in credentials specifically', () => {
+    expect(
+      getAuthErrorMessage({ response: { status: 401, data: { error: 'Email or password is incorrect' } } })
+    ).toBe('Email or password is incorrect.');
+  });
 
-test('reports backend connectivity and timeout errors clearly', () => {
-  assert.match(getAuthErrorMessage({ code: 'ERR_NETWORK' }), /Cannot connect to the FuturePath API/);
-  assert.match(getAuthErrorMessage({ code: 'ECONNABORTED' }), /request timed out/i);
-});
+  it('reports backend connectivity and timeout errors clearly', () => {
+    expect(getAuthErrorMessage({ code: 'ERR_NETWORK' })).toMatch(/Cannot connect to the FuturePath API/);
+    expect(getAuthErrorMessage({ code: 'ECONNABORTED' })).toMatch(/request timed out/i);
+  });
 
-test('uses field-level validation errors and avoids exposing server error details', () => {
-  assert.equal(
-    getAuthErrorMessage({ response: { status: 400, data: { errors: { email: 'Enter a valid email address' } } } }),
-    'Email: Enter a valid email address',
-  );
-  assert.match(
-    getAuthErrorMessage({ response: { status: 500, data: { message: 'database connection string' } } }),
-    /server returned an error \(HTTP 500\)/i,
-  );
+  it('uses field-level validation errors and avoids exposing server error details', () => {
+    expect(
+      getAuthErrorMessage({ response: { status: 400, data: { errors: { email: 'Enter a valid email address' } } } })
+    ).toBe('Email: Enter a valid email address');
+    expect(
+      getAuthErrorMessage({ response: { status: 500, data: { message: 'database connection string' } } })
+    ).toMatch(/server returned an error \(HTTP 500\)/i);
+  });
 });

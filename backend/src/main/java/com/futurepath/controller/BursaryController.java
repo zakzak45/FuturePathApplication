@@ -11,7 +11,6 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/bursaries")
 @RequiredArgsConstructor
-@CrossOrigin(origins = "${cors.allowed-origins}")
 public class BursaryController {
     private final BursaryService bursaryService;
 

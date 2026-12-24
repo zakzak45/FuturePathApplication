@@ -19,7 +19,6 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/institutions")
 @RequiredArgsConstructor
-@CrossOrigin(origins = "${cors.allowed-origins}")
 public class InstitutionController {
     
     private final InstitutionService institutionService;

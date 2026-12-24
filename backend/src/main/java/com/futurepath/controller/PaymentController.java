@@ -16,7 +16,6 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/payments")
 @RequiredArgsConstructor
-@CrossOrigin(origins = "${cors.allowed-origins}")
 public class PaymentController {
 
     private final ApplicationRequestService requestService;

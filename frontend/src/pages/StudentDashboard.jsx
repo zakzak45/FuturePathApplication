@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import {
   ArrowUpRight,
   CalendarDays,
+  CheckCircle2,
   Compass,
   Download,
   FileCheck2,
@@ -174,6 +175,7 @@ const quickSearches = ['Wits', 'UCT', 'UP', 'UJ', 'UNISA', 'TUT', 'DUT', 'CPUT']
 
 const StudentDashboard = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const user = JSON.parse(localStorage.getItem('user') || 'null');
   const [profile, setProfile] = useState(null);
   const [requests, setRequests] = useState([]);
@@ -192,6 +194,7 @@ const StudentDashboard = () => {
   const [uploadingDocument, setUploadingDocument] = useState(false);
   const [documentError, setDocumentError] = useState('');
   const [documentNotice, setDocumentNotice] = useState('');
+  const [paymentSuccess, setPaymentSuccess] = useState(false);
 
   const institutionType = requestForm.serviceType === 'CAO_APPLICATION'
     ? 'CAO'
@@ -216,6 +219,18 @@ const StudentDashboard = () => {
       && profile?.email?.trim(),
   );
   const shouldSuggestLatestResults = ['Grade 11', 'Grade 12'].includes(profile?.gradeLevel);
+
+  // Check for payment success query parameter on mount or location change
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    if (params.get('payment') === 'success') {
+      setPaymentSuccess(true);
+      // Auto-dismiss the banner after 10 seconds
+      const timer = setTimeout(() => setPaymentSuccess(false), 10000);
+      return () => clearTimeout(timer);
+    }
+    return undefined;
+  }, [location.search]);
 
   useEffect(() => {
     if (!user || user.role !== 'STUDENT' || !sessionStorage.getItem('authToken')) {
@@ -419,6 +434,20 @@ const StudentDashboard = () => {
       </header>
 
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+        {paymentSuccess && (
+          <div role="alert" className="mb-5 flex items-center gap-3 rounded-xl border border-emerald-500/40 bg-emerald-950/50 px-4 py-3 text-sm text-emerald-200">
+            <CheckCircle2 size={18} className="shrink-0 text-emerald-400" aria-hidden="true" />
+            <span>Your payment has been successfully processed. Thank you!</span>
+            <button
+              type="button"
+              onClick={() => setPaymentSuccess(false)}
+              className="ml-auto inline-flex items-center justify-center rounded p-1 transition hover:bg-emerald-500/20"
+              aria-label="Dismiss payment success message"
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
+          </div>
+        )}
         {error && (
           <div role="alert" className="mb-5 rounded-xl border border-red-500/40 bg-red-950/50 px-4 py-3 text-sm text-red-200">{error}</div>
         )}

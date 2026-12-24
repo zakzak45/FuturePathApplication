@@ -22,10 +22,10 @@ public class SmsService {
     private final String twilioFromNumber;
 
     public SmsService(
-            @Value("${app.sms.provider:}") String provider,
-            @Value("${app.sms.twilio.account-sid:}") String twilioAccountSid,
-            @Value("${app.sms.twilio.auth-token:}") String twilioAuthToken,
-            @Value("${app.sms.twilio.from-number:}") String twilioFromNumber) {
+            @Value("${sms.provider:}") String provider,
+            @Value("${sms.twilio.account-sid:}") String twilioAccountSid,
+            @Value("${sms.twilio.auth-token:}") String twilioAuthToken,
+            @Value("${sms.twilio.from-number:}") String twilioFromNumber) {
         this.provider = provider;
         this.twilioAccountSid = twilioAccountSid;
         this.twilioAuthToken = twilioAuthToken;
@@ -36,10 +36,23 @@ public class SmsService {
         if (to == null || to.isBlank() || message == null || message.isBlank()) {
             return;
         }
+        
+        // Check if SMS provider is configured
+        if (provider == null || provider.isBlank()) {
+            log.warn("SMS provider is not configured. Skipping SMS for {}", to);
+            return;
+        }
+        
+        // Only send if provider is 'twilio'
+        if (!"twilio".equalsIgnoreCase(provider)) {
+            log.warn("SMS provider '{}' is not supported. Only 'twilio' is supported.", provider);
+            return;
+        }
+        
         if (twilioAccountSid == null || twilioAccountSid.isBlank()
                 || twilioAuthToken == null || twilioAuthToken.isBlank()
                 || twilioFromNumber == null || twilioFromNumber.isBlank()) {
-            log.warn("SMS is not configured. SMS for {}: {}", to, message);
+            log.warn("Twilio credentials are not configured. SMS for {}: {}", to, message);
             return;
         }
 

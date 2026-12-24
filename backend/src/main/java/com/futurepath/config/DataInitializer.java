@@ -37,10 +37,10 @@ public class DataInitializer implements CommandLineRunner {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
 
-    @Value("${app.security.initial-admin.email:}")
+    @Value("${app.demo.admin-email:}")
     private String initialAdminEmail;
 
-    @Value("${app.security.initial-admin.password:}")
+    @Value("${app.demo.admin-password:}")
     private String initialAdminPassword;
 
     @Override

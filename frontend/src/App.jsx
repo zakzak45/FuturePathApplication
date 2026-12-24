@@ -4,6 +4,7 @@ import Navbar from './components/Navbar';
 const MarketingHome = lazy(() => import('./pages/MarketingHome'));
 const Login = lazy(() => import('./pages/Login'));
 const PasswordReset = lazy(() => import('./pages/PasswordReset'));
+const PaymentSuccess = lazy(() => import('./pages/PaymentSuccess'));
 const StudentDashboard = lazy(() => import('./pages/StudentDashboard'));
 const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
 
@@ -30,6 +31,7 @@ function App() {
           <Route path="/register" element={<Login />} />
           <Route path="/forgot-password" element={<PasswordReset />} />
           <Route path="/reset-password" element={<PasswordReset />} />
+          <Route path="/student" element={<PaymentSuccess />} />
           {/* eslint-disable-next-line jsx-a11y/aria-role */}
           <Route path="/student/dashboard" element={<RoleRoute role="STUDENT"><StudentDashboard /></RoleRoute>} />
           {/* eslint-disable-next-line jsx-a11y/aria-role */}

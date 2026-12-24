@@ -59,8 +59,6 @@ app:
   demo:
     admin-email: ${FUTUREPATH_DEMO_ADMIN_EMAIL:}
     admin-password: ${FUTUREPATH_DEMO_ADMIN_PASSWORD:}
-    student-email: ${FUTUREPATH_DEMO_STUDENT_EMAIL:}
-    student-password: ${FUTUREPATH_DEMO_STUDENT_PASSWORD:}
   pricing:
     university: 50
     tvet: 40
@@ -77,3 +75,12 @@ sms:
     account-sid: ${TWILIO_ACCOUNT_SID:}
     auth-token: ${TWILIO_AUTH_TOKEN:}
     from-number: ${TWILIO_FROM_NUMBER:}
+
+# Rate limiting configuration
+resilience4j:
+  ratelimiter:
+    instances:
+      forgotPassword:
+        limitForPeriod: 3
+        limitRefreshPeriod: 15m
+        timeoutDuration: 100ms

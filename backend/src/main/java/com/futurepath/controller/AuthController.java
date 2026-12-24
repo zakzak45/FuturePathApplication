@@ -8,6 +8,7 @@ import com.futurepath.dto.ResetPasswordRequestDTO;
 import com.futurepath.security.AuthenticatedUser;
 import com.futurepath.service.AuthService;
 import com.futurepath.service.PasswordResetService;
+import io.github.resilience4j.ratelimiter.annotation.RateLimiter;
 import jakarta.validation.Valid;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -22,7 +23,6 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/auth")
 @RequiredArgsConstructor
-@CrossOrigin(origins = "${cors.allowed-origins}")
 public class AuthController {
 
     private final AuthService authService;
@@ -42,6 +42,7 @@ public class AuthController {
     }
 
     @PostMapping("/forgot-password")
+    @RateLimiter(name = "forgotPassword")
     public ResponseEntity<Map<String, String>> forgotPassword(
             @Valid @RequestBody ForgotPasswordRequestDTO request) {
         passwordResetService.requestPasswordReset(request.getEmail());

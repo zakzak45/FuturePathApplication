@@ -43,6 +43,50 @@ public class StudentService {
     }
 
     @Transactional
+    public StudentDTO updateStudent(Long id, StudentDTO dto) {
+        Student student = studentRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Student", "id", id));
+        
+        // Update student fields
+        if (dto.getFirstName() != null && !dto.getFirstName().isBlank()) {
+            student.setFirstName(dto.getFirstName());
+        }
+        if (dto.getLastName() != null && !dto.getLastName().isBlank()) {
+            student.setLastName(dto.getLastName());
+        }
+        if (dto.getIdNumber() != null && !dto.getIdNumber().isBlank()) {
+            student.setIdNumber(dto.getIdNumber());
+        }
+        if (dto.getIdentityDocumentType() != null) {
+            student.setIdentityDocumentType(dto.getIdentityDocumentType());
+        }
+        if (dto.getPhoneNumber() != null && !dto.getPhoneNumber().isBlank()) {
+            student.setPhoneNumber(dto.getPhoneNumber());
+        }
+        if (dto.getGuardianName() != null) {
+            student.setGuardianName(dto.getGuardianName());
+        }
+        if (dto.getGuardianPhone() != null) {
+            student.setGuardianPhone(dto.getGuardianPhone());
+        }
+        if (dto.getSchoolName() != null) {
+            student.setSchoolName(dto.getSchoolName());
+        }
+        if (dto.getGradeLevel() != null && !dto.getGradeLevel().isBlank()) {
+            student.setGradeLevel(dto.getGradeLevel());
+        }
+        if (dto.getProvince() != null && !dto.getProvince().isBlank()) {
+            student.setProvince(dto.getProvince());
+        }
+        if (dto.getResidentialAddress() != null) {
+            student.setResidentialAddress(dto.getResidentialAddress());
+        }
+        
+        Student updated = studentRepository.save(student);
+        return convertToDTO(updated);
+    }
+
+    @Transactional
     public void deleteStudent(Long id) {
         Student student = studentRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Student", "id", id));

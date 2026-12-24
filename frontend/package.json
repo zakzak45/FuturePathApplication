@@ -7,7 +7,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:node": "node --test src/utils/authError.test.js src/data/admissionsCalendar2027.test.js",
+    "test:all": "vitest run",
     "test:watch": "vitest",
     "lint": "eslint src --ext .js,.jsx"
   },
