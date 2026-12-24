@@ -23,7 +23,7 @@ spring:
   
   h2:
     console:
-      enabled: true
+      enabled: ${H2_CONSOLE_ENABLED:false}
       path: /h2-console
   
   jpa:
@@ -41,8 +41,8 @@ server:
     mime-types: text/html,text/xml,text/plain,text/css,application/javascript,application/json
     min-response-size: 1024
   error:
-    include-message: always
-    include-stacktrace: on_param
+    include-message: ${SERVER_ERROR_INCLUDE_MESSAGE:never}
+    include-stacktrace: ${SERVER_ERROR_INCLUDE_STACKTRACE:never}
 
 # CORS configuration
 cors:
