@@ -2,7 +2,7 @@ package com.futurepath.service;
 
 import com.futurepath.dto.StudentDTO;
 import com.futurepath.entity.Student;
-import com.futurepath.entity.User;
+import com.futurepath.exception.ApiException;
 import com.futurepath.exception.ResourceNotFoundException;
 import com.futurepath.repository.ApplicationRequestRepository;
 import com.futurepath.repository.AuthSessionRepository;
@@ -10,11 +10,14 @@ import com.futurepath.repository.PasswordResetTokenRepository;
 import com.futurepath.repository.StudentDocumentRepository;
 import com.futurepath.repository.StudentRepository;
 import com.futurepath.repository.UserRepository;
+import com.futurepath.validation.StudentInputValidator;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 @Service
@@ -46,28 +49,37 @@ public class StudentService {
     public StudentDTO updateStudent(Long id, StudentDTO dto) {
         Student student = studentRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Student", "id", id));
-        
-        // Update student fields
+
         if (dto.getFirstName() != null && !dto.getFirstName().isBlank()) {
-            student.setFirstName(dto.getFirstName());
+            student.setFirstName(dto.getFirstName().trim());
         }
         if (dto.getLastName() != null && !dto.getLastName().isBlank()) {
-            student.setLastName(dto.getLastName());
+            student.setLastName(dto.getLastName().trim());
         }
-        if (dto.getIdNumber() != null && !dto.getIdNumber().isBlank()) {
-            student.setIdNumber(dto.getIdNumber());
-        }
-        if (dto.getIdentityDocumentType() != null) {
+        if (dto.getIdentityDocumentType() != null && !dto.getIdentityDocumentType().isBlank()) {
             student.setIdentityDocumentType(dto.getIdentityDocumentType());
         }
+        if (dto.getIdNumber() != null && !dto.getIdNumber().isBlank()) {
+            String normalizedId = StudentInputValidator.validateIdentityNumber(
+                    student.getIdentityDocumentType(), dto.getIdNumber());
+            if (!Objects.equals(normalizedId, student.getIdNumber())
+                    && studentRepository.existsByIdNumber(normalizedId)) {
+                throw new ApiException(HttpStatus.CONFLICT, "ID_NUMBER_ALREADY_EXISTS",
+                        "Another student already uses this ID or passport number.");
+            }
+            student.setIdNumber(normalizedId);
+        }
         if (dto.getPhoneNumber() != null && !dto.getPhoneNumber().isBlank()) {
-            student.setPhoneNumber(dto.getPhoneNumber());
+            student.setPhoneNumber(StudentInputValidator.normalizePhone(
+                    dto.getPhoneNumber(), "Cellphone number"));
         }
         if (dto.getGuardianName() != null) {
             student.setGuardianName(dto.getGuardianName());
         }
         if (dto.getGuardianPhone() != null) {
-            student.setGuardianPhone(dto.getGuardianPhone());
+            student.setGuardianPhone(dto.getGuardianPhone().isBlank()
+                    ? null
+                    : StudentInputValidator.normalizePhone(dto.getGuardianPhone(), "Parent or guardian phone number"));
         }
         if (dto.getSchoolName() != null) {
             student.setSchoolName(dto.getSchoolName());
@@ -81,7 +93,7 @@ public class StudentService {
         if (dto.getResidentialAddress() != null) {
             student.setResidentialAddress(dto.getResidentialAddress());
         }
-        
+
         Student updated = studentRepository.save(student);
         return convertToDTO(updated);
     }
@@ -120,5 +132,4 @@ public class StudentService {
         dto.setResidentialAddress(student.getResidentialAddress());
         return dto;
     }
-
 }

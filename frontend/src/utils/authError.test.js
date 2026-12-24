@@ -4,8 +4,17 @@ import { getAuthErrorMessage } from './authError.js';
 describe('getAuthErrorMessage', () => {
   it('reports invalid sign-in credentials specifically', () => {
     expect(
-      getAuthErrorMessage({ response: { status: 401, data: { error: 'Email or password is incorrect' } } })
-    ).toBe('Email or password is incorrect.');
+      getAuthErrorMessage({ response: { status: 401, data: {
+        code: 'USER_NOT_FOUND',
+        message: 'No account exists with this email address. Check the spelling or create an account.',
+      } } })
+    ).toBe('No account exists with this email address. Check the spelling or create an account.');
+    expect(
+      getAuthErrorMessage({ response: { status: 401, data: {
+        code: 'INVALID_PASSWORD',
+        message: 'The password is incorrect. Try again or use Forgot password.',
+      } } })
+    ).toBe('The password is incorrect. Try again or use Forgot password.');
   });
 
   it('reports backend connectivity and timeout errors clearly', () => {

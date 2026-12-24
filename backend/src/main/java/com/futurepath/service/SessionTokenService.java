@@ -4,6 +4,8 @@ import com.futurepath.entity.AuthSession;
 import com.futurepath.entity.User;
 import com.futurepath.repository.AuthSessionRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,6 +19,7 @@ import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class SessionTokenService {
 
     private static final int TOKEN_BYTES = 32;
@@ -28,7 +31,6 @@ public class SessionTokenService {
     @Transactional
     public IssuedSession issue(User user, Long studentId) {
         LocalDateTime now = LocalDateTime.now();
-        sessionRepository.deleteAllByExpiresAtBefore(now);
 
         byte[] randomToken = new byte[TOKEN_BYTES];
         secureRandom.nextBytes(randomToken);
@@ -59,6 +61,15 @@ public class SessionTokenService {
     public void revoke(String accessToken) {
         if (isAccessTokenFormatValid(accessToken)) {
             sessionRepository.deleteByTokenHash(hashToken(accessToken));
+        }
+    }
+
+    @Scheduled(fixedDelay = 3_600_000L)
+    @Transactional
+    public void purgeExpiredSessions() {
+        long removed = sessionRepository.deleteAllByExpiresAtBefore(LocalDateTime.now());
+        if (removed > 0) {
+            log.info("Purged {} expired sessions", removed);
         }
     }
 

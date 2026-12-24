@@ -35,7 +35,7 @@ public class PaymentService {
             throw new IllegalStateException("Stripe is not configured. Set STRIPE_SECRET_KEY.");
         }
         ApplicationRequest request = requestRepository.findById(requestId)
-                .orElseThrow(() -> new IllegalArgumentException("Application request not found"));
+                .orElseThrow(() -> new IllegalArgumentException("Application request was not found"));
 
         Stripe.apiKey = secretKey;
         long amountInCents = request.getAssistanceFee().multiply(BigDecimal.valueOf(100)).longValue();
@@ -79,10 +79,7 @@ public class PaymentService {
                     String requestIdValue = session.getMetadata().get("requestId");
                     if (requestIdValue != null) {
                         Long requestId = Long.valueOf(requestIdValue);
-                        requestRepository.findById(requestId).ifPresent(request -> {
-                            request.setPaymentReceived(true);
-                            requestRepository.save(request);
-                        });
+                        requestRepository.findById(requestId).ifPresent(request -> markPaid(request, session));
                     }
                 }
             }
@@ -90,5 +87,25 @@ public class PaymentService {
             log.error("Stripe webhook handling failed: {}", exception.getMessage());
             throw new IllegalArgumentException("Invalid Stripe webhook");
         }
+    }
+
+    private void markPaid(ApplicationRequest request, Session session) {
+        if (Boolean.TRUE.equals(request.getPaymentReceived())) {
+            log.info("Ignoring duplicate payment event for request {}", request.getId());
+            return;
+        }
+        long expectedAmount = request.getAssistanceFee().multiply(BigDecimal.valueOf(100)).longValue();
+        Long paidAmount = session.getAmountTotal();
+        String currency = session.getCurrency();
+        if (paidAmount == null || paidAmount != expectedAmount || currency == null
+                || !"zar".equalsIgnoreCase(currency)) {
+            log.error("Payment amount mismatch for request {}: expected {} zar cents, got {} {}",
+                    request.getId(), expectedAmount, paidAmount, currency);
+            return;
+        }
+        request.setPaymentReceived(true);
+        request.setStripeSessionId(session.getId());
+        requestRepository.save(request);
+        log.info("Payment recorded for request {} (session {})", request.getId(), session.getId());
     }
 }

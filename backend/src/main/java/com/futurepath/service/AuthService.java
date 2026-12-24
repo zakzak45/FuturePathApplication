@@ -6,17 +6,17 @@ import com.futurepath.dto.RegistrationRequestDTO;
 import com.futurepath.entity.Student;
 import com.futurepath.entity.User;
 import com.futurepath.exception.AccountAccessException;
+import com.futurepath.exception.ApiException;
 import com.futurepath.repository.StudentRepository;
 import com.futurepath.repository.UserRepository;
 import com.futurepath.validation.StudentInputValidator;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.LocalDateTime;
 import java.util.Locale;
-import java.util.Objects;
-import java.util.Optional;
 
 @Service
 public class AuthService {
@@ -32,14 +32,6 @@ public class AuthService {
     public AuthService(UserRepository userRepository,
                        StudentRepository studentRepository,
                        PasswordEncoder passwordEncoder,
-                       SessionTokenService sessionTokenService) {
-        this(userRepository, studentRepository, passwordEncoder, sessionTokenService, new TotpService());
-    }
-
-    @org.springframework.beans.factory.annotation.Autowired
-    public AuthService(UserRepository userRepository,
-                       StudentRepository studentRepository,
-                       PasswordEncoder passwordEncoder,
                        SessionTokenService sessionTokenService,
                        TotpService totpService) {
         this.userRepository = userRepository;
@@ -50,22 +42,20 @@ public class AuthService {
     }
 
     @Transactional
-    public Optional<AuthResponseDTO> login(LoginRequestDTO request) {
-        Optional<User> userResult = userRepository.findByEmailIgnoreCase(request.getEmail().trim());
-        if (userResult.isEmpty()) {
-            return Optional.empty();
-        }
+    public AuthResponseDTO login(LoginRequestDTO request) {
+        String email = request.getEmail() == null ? "" : request.getEmail().trim();
+        User user = userRepository.findByEmailIgnoreCase(email)
+                .orElseThrow(() -> new ApiException(
+                        HttpStatus.UNAUTHORIZED,
+                        "USER_NOT_FOUND",
+                        "No account exists with this email address. Check the spelling or create an account."));
 
-        User user = userResult.get();
-        boolean legacyPassword = !isEncodedPassword(user.getPassword());
-        boolean passwordMatches = legacyPassword
-                ? Objects.equals(user.getPassword(), request.getPassword())
-                : passwordEncoder.matches(request.getPassword(), user.getPassword());
-        if (!passwordMatches) {
-            return Optional.empty();
-        }
-        if (legacyPassword) {
-            user.setPassword(passwordEncoder.encode(request.getPassword()));
+        if (!isEncodedPassword(user.getPassword())
+                || !passwordEncoder.matches(request.getPassword(), user.getPassword())) {
+            throw new ApiException(
+                    HttpStatus.UNAUTHORIZED,
+                    "INVALID_PASSWORD",
+                    "The password is incorrect. Try again or use Forgot password.");
         }
         if (!Boolean.TRUE.equals(user.getIsActive())) {
             throw new AccountAccessException("This account is inactive. Contact a FuturePath administrator.");
@@ -77,10 +67,16 @@ public class AuthService {
         if (Boolean.TRUE.equals(user.getTwoFactorEnabled())) {
             String code = request.getTwoFactorCode();
             if (code == null || code.isBlank()) {
-                throw new AccountAccessException("Two-factor authentication code is required.");
+                throw new ApiException(
+                        HttpStatus.UNAUTHORIZED,
+                        "TWO_FACTOR_REQUIRED",
+                        "Two-factor authentication code is required.");
             }
             if (!totpService.verify(user.getTwoFactorSecret(), code)) {
-                throw new AccountAccessException("Invalid two-factor authentication code.");
+                throw new ApiException(
+                        HttpStatus.UNAUTHORIZED,
+                        "INVALID_TWO_FACTOR_CODE",
+                        "The two-factor authentication code is invalid or expired.");
             }
         }
 
@@ -95,7 +91,7 @@ public class AuthService {
         user.setLastLogin(LocalDateTime.now());
         userRepository.save(user);
         SessionTokenService.IssuedSession session = sessionTokenService.issue(user, studentId);
-        return Optional.of(toResponse(user, studentId, session));
+        return toResponse(user, studentId, session);
     }
 
     @Transactional
@@ -111,10 +107,16 @@ public class AuthService {
 
         String email = request.getEmail().trim().toLowerCase(Locale.ROOT);
         if (userRepository.existsByEmailIgnoreCase(email) || studentRepository.existsByEmailIgnoreCase(email)) {
-            throw new IllegalArgumentException("An account already exists for this email");
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "EMAIL_ALREADY_EXISTS",
+                    "An account already exists with this email address. Sign in instead.");
         }
         if (studentRepository.existsByIdNumber(idNumber)) {
-            throw new IllegalArgumentException("An account already exists for this ID or passport number");
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "ID_NUMBER_ALREADY_EXISTS",
+                    "An account already exists with this ID or passport number.");
         }
 
         String[] nameParts = request.getFullName().trim().split("\\s+", 2);
@@ -182,7 +184,10 @@ public class AuthService {
             throw new AccountAccessException("Two-factor setup has not been started.");
         }
         if (!totpService.verify(user.getTwoFactorSecret(), code)) {
-            throw new AccountAccessException("Invalid two-factor authentication code.");
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "INVALID_TWO_FACTOR_CODE",
+                    "The two-factor authentication code is invalid or expired.");
         }
         user.setTwoFactorEnabled(true);
         userRepository.save(user);
@@ -196,7 +201,10 @@ public class AuthService {
             return;
         }
         if (!totpService.verify(user.getTwoFactorSecret(), code)) {
-            throw new AccountAccessException("Invalid two-factor authentication code.");
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "INVALID_TWO_FACTOR_CODE",
+                    "The two-factor authentication code is invalid or expired.");
         }
         user.setTwoFactorEnabled(false);
         user.setTwoFactorSecret(null);

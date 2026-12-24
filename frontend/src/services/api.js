@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { clearSession, getStoredUser, isSessionExpired } from '../utils/auth';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api';
 
@@ -9,22 +10,41 @@ const api = axios.create({
 api.interceptors.request.use((config) => {
   const accessToken = sessionStorage.getItem('authToken');
   if (accessToken) {
+    const user = getStoredUser();
+    if (user && isSessionExpired(user)) {
+      clearSession();
+      if (!window.location.pathname.startsWith('/login')) {
+        window.location.assign('/login');
+      }
+      return Promise.reject(Object.assign(
+        new Error('Your session has expired. Please sign in again.'),
+        { code: 'SESSION_EXPIRED' },
+      ));
+    }
     config.headers.Authorization = `Bearer ${accessToken}`;
   }
   return config;
 });
 
 api.interceptors.response.use(undefined, (error) => {
-  if (error.response?.status === 401 && sessionStorage.getItem('authToken')) {
-    sessionStorage.removeItem('authToken');
-    localStorage.removeItem('user');
-    window.location.assign('/login');
+  const url = error.config?.url || '';
+  const isAuthAttempt = url.includes('/auth/login')
+    || url.includes('/auth/admin/login')
+    || url.includes('/auth/register')
+    || url.includes('/auth/forgot-password')
+    || url.includes('/auth/reset-password');
+  if (error.response?.status === 401 && !isAuthAttempt && sessionStorage.getItem('authToken')) {
+    clearSession();
+    if (!window.location.pathname.startsWith('/login')) {
+      window.location.assign('/login');
+    }
   }
   return Promise.reject(error);
 });
 
 export const studentAPI = {
   getById: (id) => api.get(`/students/${id}`),
+  update: (id, data) => api.put(`/students/${id}`, data),
 };
 
 export const authAPI = {

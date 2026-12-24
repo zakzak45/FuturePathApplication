@@ -3,6 +3,9 @@ const fieldLabels = {
   password: 'Password',
   fullName: 'Full name',
   phoneNumber: 'Cellphone number',
+  idNumber: 'ID or passport number',
+  newPassword: 'New password',
+  token: 'Reset token',
 };
 
 const getValidationMessage = (errors) => {
@@ -18,6 +21,10 @@ const getValidationMessage = (errors) => {
 };
 
 export const getAuthErrorMessage = (error, action = 'login') => {
+  if (error?.code === 'SESSION_EXPIRED') {
+    return error.message || 'Your session has expired. Please sign in again.';
+  }
+
   const response = error?.response;
   if (!response) {
     if (error?.code === 'ECONNABORTED' || error?.code === 'ETIMEDOUT') {
@@ -27,17 +34,8 @@ export const getAuthErrorMessage = (error, action = 'login') => {
   }
 
   const { status, data } = response;
-  if (status === 401 && action === 'login') {
-    return 'Email or password is incorrect.';
-  }
-  if (status === 403) {
-    return data?.message || data?.error || 'This account cannot sign in. Contact a FuturePath administrator.';
-  }
   if (status >= 500) {
     return `The FuturePath server returned an error (HTTP ${status}). Try again later; contact an administrator if it continues.`;
-  }
-  if (status === 404) {
-    return 'The authentication endpoint was not found (HTTP 404). Check the backend URL and deployment.';
   }
 
   const validationMessage = getValidationMessage(data?.errors);
@@ -45,6 +43,16 @@ export const getAuthErrorMessage = (error, action = 'login') => {
 
   if (typeof data?.message === 'string' && data.message.trim()) return data.message;
   if (typeof data?.error === 'string' && data.error.trim()) return data.error;
+
+  if (status === 404) {
+    return 'The authentication endpoint was not found (HTTP 404). Check the backend URL and deployment.';
+  }
+  if (status === 403) {
+    return 'This account cannot perform that action. Contact a FuturePath administrator.';
+  }
+  if (status === 401 && action === 'login') {
+    return 'Sign-in failed. Check your email and password.';
+  }
   if (status === 400) return 'Some of the submitted details are invalid. Check them and try again.';
   return `The request failed (HTTP ${status}). Please try again.`;
 };

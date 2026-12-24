@@ -64,7 +64,9 @@ const Login = () => {
       navigate(userProfile.role === 'ADMIN' ? '/admin/dashboard' : '/student/dashboard', { replace: true });
     } catch (requestError) {
       const message = getAuthErrorMessage(requestError, isLogin ? 'login' : 'register');
-      if (isLogin && /two-factor authentication code is required/i.test(message)) {
+      const errorCode = requestError?.response?.data?.code;
+      if (isLogin && (errorCode === 'TWO_FACTOR_REQUIRED'
+        || /two-factor authentication code is required/i.test(message))) {
         setRequiresTwoFactor(true);
         setError('Enter the code from your authenticator app to finish signing in.');
       } else {

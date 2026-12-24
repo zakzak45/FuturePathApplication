@@ -26,6 +26,7 @@ import {
   studentDocumentAPI,
 } from '../services/api';
 import { saveBlobAsFile } from '../utils/downloadFile';
+import { clearSession, getStoredUser, hasValidSession } from '../utils/auth';
 import {
   publicTvetAdmissions2027,
   universityAdmissions2027,
@@ -176,7 +177,7 @@ const quickSearches = ['Wits', 'UCT', 'UP', 'UJ', 'UNISA', 'TUT', 'DUT', 'CPUT']
 const StudentDashboard = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const user = JSON.parse(localStorage.getItem('user') || 'null');
+  const user = getStoredUser();
   const [profile, setProfile] = useState(null);
   const [requests, setRequests] = useState([]);
   const [documents, setDocuments] = useState([]);
@@ -195,6 +196,11 @@ const StudentDashboard = () => {
   const [documentError, setDocumentError] = useState('');
   const [documentNotice, setDocumentNotice] = useState('');
   const [paymentSuccess, setPaymentSuccess] = useState(false);
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [profileForm, setProfileForm] = useState({});
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileError, setProfileError] = useState('');
+  const [profileNotice, setProfileNotice] = useState('');
 
   const institutionType = requestForm.serviceType === 'CAO_APPLICATION'
     ? 'CAO'
@@ -233,7 +239,7 @@ const StudentDashboard = () => {
   }, [location.search]);
 
   useEffect(() => {
-    if (!user || user.role !== 'STUDENT' || !sessionStorage.getItem('authToken')) {
+    if (!hasValidSession('STUDENT')) {
       navigate('/login', { replace: true });
       return undefined;
     }
@@ -264,6 +270,42 @@ const StudentDashboard = () => {
     loadPortal();
     return () => { active = false; };
   }, [navigate, user?.role, user?.studentId]);
+
+  const startEditingProfile = () => {
+    if (!profile) return;
+    setProfileForm({
+      firstName: profile.firstName || '',
+      lastName: profile.lastName || '',
+      idNumber: profile.idNumber || '',
+      phoneNumber: profile.phoneNumber || '',
+      schoolName: profile.schoolName || '',
+      gradeLevel: profile.gradeLevel || '',
+      province: profile.province || '',
+      guardianName: profile.guardianName || '',
+      guardianPhone: profile.guardianPhone || '',
+      residentialAddress: profile.residentialAddress || '',
+    });
+    setProfileError('');
+    setProfileNotice('');
+    setEditingProfile(true);
+  };
+
+  const handleSaveProfile = async (event) => {
+    event.preventDefault();
+    setProfileSaving(true);
+    setProfileError('');
+    setProfileNotice('');
+    try {
+      const response = await studentAPI.update(user.studentId, profileForm);
+      setProfile(response.data);
+      setEditingProfile(false);
+      setProfileNotice('Your profile has been updated.');
+    } catch (saveError) {
+      setProfileError(errorMessage(saveError));
+    } finally {
+      setProfileSaving(false);
+    }
+  };
 
   const refreshRequests = async () => {
     const response = await applicationRequestAPI.getByStudentId(user.studentId);
@@ -340,14 +382,15 @@ const StudentDashboard = () => {
     }
   };
 
-  const handleLogout = () => {
-    authAPI.logout().then(() => {
-      sessionStorage.removeItem('authToken');
-      localStorage.removeItem('user');
+  const handleLogout = async () => {
+    try {
+      await authAPI.logout();
+    } catch {
+      // The local session must still be cleared so a shared device is left signed out.
+    } finally {
+      clearSession();
       navigate('/', { replace: true });
-    }).catch(() => {
-      setError('Could not securely sign out. Check your connection and try again.');
-    });
+    }
   };
 
   const handleUploadDocument = async (event) => {
@@ -673,11 +716,65 @@ const StudentDashboard = () => {
 
           <aside className="space-y-5">
             <section className="rounded-2xl border border-white/10 bg-dark-card p-5">
-              <div className="flex items-center gap-2">
-                <UserRound size={18} className="text-indigo-300" aria-hidden="true" />
-                <h2 className="font-semibold text-white">My profile</h2>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <UserRound size={18} className="text-indigo-300" aria-hidden="true" />
+                  <h2 className="font-semibold text-white">My profile</h2>
+                </div>
+                {profile && !editingProfile && (
+                  <button type="button" onClick={startEditingProfile} className="text-xs font-medium text-primary-blue hover:text-blue-300">
+                    Edit
+                  </button>
+                )}
               </div>
-              {profile && (
+              {profileError && <p role="alert" className="mt-3 rounded-lg border border-red-500/40 bg-red-950/40 px-3 py-2 text-xs text-red-200">{profileError}</p>}
+              {profileNotice && <p role="status" className="mt-3 rounded-lg border border-emerald-500/40 bg-emerald-950/40 px-3 py-2 text-xs text-emerald-200">{profileNotice}</p>}
+              {profile && editingProfile && (
+                <form onSubmit={handleSaveProfile} className="mt-4 space-y-3 text-sm">
+                  {[
+                    ['firstName', 'First name'],
+                    ['lastName', 'Last name'],
+                    ['idNumber', 'ID or passport number'],
+                    ['phoneNumber', 'Cellphone number'],
+                    ['schoolName', 'School or last institution'],
+                    ['gradeLevel', 'Current study stage'],
+                    ['province', 'Province'],
+                    ['guardianName', 'Parent or guardian name'],
+                    ['guardianPhone', 'Parent or guardian phone'],
+                  ].map(([field, label]) => (
+                    <div key={field}>
+                      <label htmlFor={`profile-${field}`} className="mb-1 block text-xs font-medium text-gray-300">{label}</label>
+                      <input
+                        id={`profile-${field}`}
+                        name={field}
+                        value={profileForm[field] || ''}
+                        onChange={(event) => setProfileForm((current) => ({ ...current, [field]: event.target.value }))}
+                        className="input-field"
+                      />
+                    </div>
+                  ))}
+                  <div>
+                    <label htmlFor="profile-residentialAddress" className="mb-1 block text-xs font-medium text-gray-300">Residential address</label>
+                    <textarea
+                      id="profile-residentialAddress"
+                      name="residentialAddress"
+                      rows="2"
+                      value={profileForm.residentialAddress || ''}
+                      onChange={(event) => setProfileForm((current) => ({ ...current, residentialAddress: event.target.value }))}
+                      className="input-field"
+                    />
+                  </div>
+                  <div className="flex gap-2">
+                    <button type="submit" disabled={profileSaving} className="btn-primary flex-1 text-xs disabled:opacity-60">
+                      {profileSaving ? 'Saving…' : 'Save profile'}
+                    </button>
+                    <button type="button" onClick={() => setEditingProfile(false)} className="rounded-lg border border-gray-700 px-3 text-xs text-gray-300">
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              )}
+              {profile && !editingProfile && (
                 <dl className="mt-4 space-y-3 text-sm">
                   <ProfileField label="Full name" value={`${profile.firstName} ${profile.lastName}`} />
                   <ProfileField label="Email" value={profile.email} />

@@ -56,19 +56,30 @@ public class InstitutionService {
         });
 
         validateApsRules(dto);
-        Institution institution = dto.getId() == null
+        boolean isNew = dto.getId() == null;
+        Institution institution = isNew
                 ? new Institution()
                 : institutionRepository.findById(dto.getId())
                         .orElseThrow(() -> new IllegalArgumentException("Institution was not found"));
+        List<ApsMarkBand> newBands = dto.getApsMarkBands() == null
+                ? new ArrayList<>()
+                : new ArrayList<>(dto.getApsMarkBands());
+        boolean apsChanged = isNew
+                || !Objects.equals(institution.getApsSubjectsToCount(), dto.getApsSubjectsToCount())
+                || !Objects.equals(institution.getLifeOrientationCounts(), dto.getLifeOrientationCounts())
+                || !Objects.equals(institution.getApsMarkBands(), newBands);
         institution.setName(name);
         institution.setCode(code);
         institution.setType(dto.getType());
-        institution.setApsRulesVerified(false);
+        if (dto.getOfficialAdmissionsUrl() != null) {
+            institution.setOfficialAdmissionsUrl(dto.getOfficialAdmissionsUrl());
+        }
+        if (apsChanged) {
+            institution.setApsRulesVerified(false);
+        }
         institution.setApsSubjectsToCount(dto.getApsSubjectsToCount());
         institution.setLifeOrientationCounts(dto.getLifeOrientationCounts());
-        institution.setApsMarkBands(dto.getApsMarkBands() == null
-                ? new ArrayList<>()
-                : new ArrayList<>(dto.getApsMarkBands()));
+        institution.setApsMarkBands(newBands);
         return convertToDTO(institutionRepository.save(institution));
     }
 

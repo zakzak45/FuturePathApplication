@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -36,7 +37,7 @@ class SessionTokenServiceTest {
         SessionTokenService.IssuedSession issued = sessionTokenService.issue(user, 12L);
 
         ArgumentCaptor<AuthSession> savedSession = ArgumentCaptor.forClass(AuthSession.class);
-        verify(sessionRepository).deleteAllByExpiresAtBefore(any());
+        verify(sessionRepository, never()).deleteAllByExpiresAtBefore(any());
         verify(sessionRepository).save(savedSession.capture());
         AuthSession persisted = savedSession.getValue();
         assertNotNull(issued.accessToken());
@@ -46,5 +47,11 @@ class SessionTokenServiceTest {
         assertTrue(issued.expiresAt().isBefore(persisted.getCreatedAt().plusHours(9)));
         assertNotNull(persisted.getUserId());
         assertNotNull(persisted.getStudentId());
+    }
+
+    @Test
+    void purgesExpiredSessionsInScheduledJob() {
+        sessionTokenService.purgeExpiredSessions();
+        verify(sessionRepository).deleteAllByExpiresAtBefore(any());
     }
 }

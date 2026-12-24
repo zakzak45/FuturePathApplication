@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Download, FileText, LogOut, Eye } from 'lucide-react';
 import { applicationRequestAPI, adminStudentAPI, authAPI, studentDocumentAPI } from '../services/api';
 import { saveBlobAsFile } from '../utils/downloadFile';
+import { clearSession, getStoredUser, hasValidSession } from '../utils/auth';
 
 const AdminDashboard = () => {
   const navigate = useNavigate();
@@ -19,12 +20,11 @@ const AdminDashboard = () => {
   const [notice, setNotice] = useState('');
 
   useEffect(() => {
-    const userData = JSON.parse(localStorage.getItem('user'));
-    if (!userData || userData.role !== 'ADMIN' || !sessionStorage.getItem('authToken')) {
+    if (!hasValidSession('ADMIN')) {
       navigate('/login');
       return;
     }
-    setUser(userData);
+    setUser(getStoredUser());
     fetchRequests();
     fetchAllStudentDocuments();
     fetchStudents();
@@ -160,12 +160,11 @@ const AdminDashboard = () => {
     try {
       await authAPI.logout();
     } catch {
-      setError('Could not securely sign out. Check your connection and try again.');
-      return;
+      // The local session must still be cleared so a shared device is left signed out.
+    } finally {
+      clearSession();
+      navigate('/login');
     }
-    sessionStorage.removeItem('authToken');
-    localStorage.removeItem('user');
-    navigate('/login');
   };
 
   const filteredRequests = requests.filter((req) => {

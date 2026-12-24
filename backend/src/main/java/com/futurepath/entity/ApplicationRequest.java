@@ -2,7 +2,8 @@ package com.futurepath.entity;
 
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
-import lombok.Data;
+import lombok.Getter;
+import lombok.Setter;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
@@ -12,7 +13,8 @@ import java.util.List;
 
 @Entity
 @Table(name = "application_requests")
-@Data
+@Getter
+@Setter
 @NoArgsConstructor
 @AllArgsConstructor
 public class ApplicationRequest {
@@ -91,6 +93,9 @@ public class ApplicationRequest {
     
     @Column(name = "payment_received")
     private Boolean paymentReceived = false;
+
+    @Column(name = "stripe_session_id", length = 255)
+    private String stripeSessionId;
     
     @Column(name = "admin_assigned")
     private String adminAssigned;
@@ -111,8 +116,19 @@ public class ApplicationRequest {
     protected void onCreate() {
         createdAt = LocalDateTime.now();
         updatedAt = LocalDateTime.now();
-        // Generate reference number
-        referenceNumber = "FP" + System.currentTimeMillis();
+        if (referenceNumber == null || referenceNumber.isBlank()) {
+            referenceNumber = generateReferenceNumber();
+        }
+    }
+
+    private static String generateReferenceNumber() {
+        String alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        java.security.SecureRandom random = new java.security.SecureRandom();
+        StringBuilder suffix = new StringBuilder(8);
+        for (int i = 0; i < 8; i++) {
+            suffix.append(alphabet.charAt(random.nextInt(alphabet.length())));
+        }
+        return "FP" + suffix;
     }
     
     @PreUpdate

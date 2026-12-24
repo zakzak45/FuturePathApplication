@@ -5,6 +5,8 @@ import com.futurepath.dto.ForgotPasswordRequestDTO;
 import com.futurepath.dto.LoginRequestDTO;
 import com.futurepath.dto.RegistrationRequestDTO;
 import com.futurepath.dto.ResetPasswordRequestDTO;
+import com.futurepath.exception.ApiException;
+import com.futurepath.exception.AccountAccessException;
 import com.futurepath.security.AuthenticatedUser;
 import com.futurepath.service.AuthService;
 import com.futurepath.service.PasswordResetService;
@@ -29,11 +31,8 @@ public class AuthController {
     private final PasswordResetService passwordResetService;
 
     @PostMapping("/login")
-    public ResponseEntity<?> login(@Valid @RequestBody LoginRequestDTO credentials) {
-        return authService.login(credentials)
-                .<ResponseEntity<?>>map(ResponseEntity::ok)
-                .orElseGet(() -> ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                        .body(Map.of("error", "Email or password is incorrect")));
+    public ResponseEntity<AuthResponseDTO> login(@Valid @RequestBody LoginRequestDTO credentials) {
+        return ResponseEntity.ok(authService.login(credentials));
     }
 
     @PostMapping("/register")
@@ -59,23 +58,23 @@ public class AuthController {
     }
 
     @PostMapping("/logout")
-    public ResponseEntity<Void> logout(@RequestHeader(HttpHeaders.AUTHORIZATION) String authorization) {
-        authService.logout(authorization.substring("Bearer ".length()));
+    public ResponseEntity<Void> logout(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+        if (authorization == null || !authorization.startsWith("Bearer ")) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "MISSING_TOKEN",
+                    "A Bearer token is required to sign out.");
+        }
+        authService.logout(authorization.substring("Bearer ".length()).trim());
         return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/admin/login")
-    public ResponseEntity<?> adminLogin(@Valid @RequestBody LoginRequestDTO credentials) {
-        return authService.login(credentials)
-                .<ResponseEntity<?>>map(response -> {
-                    if (!"ADMIN".equals(response.getRole())) {
-                        return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                                .body(Map.of("error", "Admin access is required"));
-                    }
-                    return ResponseEntity.ok(response);
-                })
-                .orElseGet(() -> ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                        .body(Map.of("error", "Email or password is incorrect")));
+    public ResponseEntity<AuthResponseDTO> adminLogin(@Valid @RequestBody LoginRequestDTO credentials) {
+        AuthResponseDTO response = authService.login(credentials);
+        if (!"ADMIN".equals(response.getRole())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "ADMIN_ACCESS_REQUIRED",
+                    "This is a student account. An administrator account is required.");
+        }
+        return ResponseEntity.ok(response);
     }
 
     @GetMapping("/2fa/status")
@@ -112,7 +111,7 @@ public class AuthController {
     private AuthenticatedUser currentPrincipal() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null || !(authentication.getPrincipal() instanceof AuthenticatedUser)) {
-            throw new com.futurepath.exception.AccountAccessException("Authentication is required.");
+            throw new AccountAccessException("Authentication is required.");
         }
         return (AuthenticatedUser) authentication.getPrincipal();
     }

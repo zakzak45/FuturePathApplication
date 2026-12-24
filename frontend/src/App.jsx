@@ -1,6 +1,7 @@
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { lazy, Suspense } from 'react';
 import Navbar from './components/Navbar';
+import { hasValidSession } from './utils/auth';
 const MarketingHome = lazy(() => import('./pages/MarketingHome'));
 const Login = lazy(() => import('./pages/Login'));
 const PasswordReset = lazy(() => import('./pages/PasswordReset'));
@@ -13,8 +14,7 @@ function PageFallback() {
 }
 
 function RoleRoute({ role, children }) {
-  const user = JSON.parse(localStorage.getItem('user') || 'null');
-  if (!user || user.role !== role) {
+  if (!hasValidSession(role)) {
     return <Navigate to="/login" replace />;
   }
   return children;

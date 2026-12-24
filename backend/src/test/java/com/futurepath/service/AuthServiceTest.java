@@ -6,6 +6,7 @@ import com.futurepath.dto.RegistrationRequestDTO;
 import com.futurepath.entity.Student;
 import com.futurepath.entity.User;
 import com.futurepath.exception.AccountAccessException;
+import com.futurepath.exception.ApiException;
 import com.futurepath.repository.AuthSessionRepository;
 import com.futurepath.repository.StudentRepository;
 import com.futurepath.repository.UserRepository;
@@ -16,15 +17,12 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.time.LocalDateTime;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -54,7 +52,8 @@ class AuthServiceTest {
     @BeforeEach
     void setUp() {
         sessionTokenService = new SessionTokenService(authSessionRepository);
-        authService = new AuthService(userRepository, studentRepository, passwordEncoder, sessionTokenService);
+        authService = new AuthService(userRepository, studentRepository, passwordEncoder,
+                sessionTokenService, new TotpService());
     }
 
     @Test
@@ -66,12 +65,11 @@ class AuthServiceTest {
         when(studentRepository.findByEmailIgnoreCase(user.getEmail())).thenReturn(Optional.of(student));
         when(passwordEncoder.matches("correct", ENCODED_PASSWORD)).thenReturn(true);
 
-        AuthResponseDTO response = authService.login(request(" Student@example.com ", "correct"))
-                .orElseThrow();
+        AuthResponseDTO response = authService.login(request(" Student@example.com ", "correct"));
 
         assertEquals("STUDENT", response.getRole());
         assertEquals(17L, response.getStudentId());
-        assertTrue(response.getAccessToken().length() >= 40);
+        assertEquals(43, response.getAccessToken().length());
         assertNotNull(response.getExpiresAt());
         verify(userRepository).save(user);
     }
@@ -82,8 +80,7 @@ class AuthServiceTest {
         when(userRepository.findByEmailIgnoreCase("admin@example.com")).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("correct", ENCODED_PASSWORD)).thenReturn(true);
 
-        AuthResponseDTO response = authService.login(request("admin@example.com", "correct"))
-                .orElseThrow();
+        AuthResponseDTO response = authService.login(request("admin@example.com", "correct"));
 
         assertEquals("ADMIN", response.getRole());
         assertNull(response.getStudentId());
@@ -91,27 +88,44 @@ class AuthServiceTest {
     }
 
     @Test
-    void rejectsIncorrectPasswordsWithoutUpdatingLastLogin() {
+    void givesASpecificErrorWhenNoAccountExistsForTheEmail() {
+        when(userRepository.findByEmailIgnoreCase("missing@example.com")).thenReturn(Optional.empty());
+
+        ApiException exception = assertThrows(
+                ApiException.class,
+                () -> authService.login(request("missing@example.com", "correct")));
+
+        assertEquals("USER_NOT_FOUND", exception.getCode());
+        assertEquals("No account exists with this email address. Check the spelling or create an account.",
+                exception.getMessage());
+    }
+
+    @Test
+    void givesASpecificErrorWhenThePasswordIsIncorrect() {
         User user = user(User.UserRole.ADMIN);
         when(userRepository.findByEmailIgnoreCase("admin@example.com")).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("incorrect", ENCODED_PASSWORD)).thenReturn(false);
 
-        assertFalse(authService.login(request("admin@example.com", "incorrect")).isPresent());
+        ApiException exception = assertThrows(
+                ApiException.class,
+                () -> authService.login(request("admin@example.com", "incorrect")));
 
+        assertEquals("INVALID_PASSWORD", exception.getCode());
         verify(userRepository, never()).save(any());
     }
 
     @Test
-    void upgradesLegacyPlaintextPasswordAfterSuccessfulLogin() {
+    void rejectsLegacyPlaintextPasswordsInsteadOfComparingThemInPlainText() {
         User user = user(User.UserRole.ADMIN);
         user.setPassword("correct");
         when(userRepository.findByEmailIgnoreCase("admin@example.com")).thenReturn(Optional.of(user));
-        when(passwordEncoder.encode("correct")).thenReturn(ENCODED_PASSWORD);
 
-        assertTrue(authService.login(request("admin@example.com", "correct")).isPresent());
+        ApiException exception = assertThrows(
+                ApiException.class,
+                () -> authService.login(request("admin@example.com", "correct")));
 
-        assertEquals(ENCODED_PASSWORD, user.getPassword());
-        verify(userRepository).save(user);
+        assertEquals("INVALID_PASSWORD", exception.getCode());
+        verify(passwordEncoder, never()).matches(any(), any());
     }
 
     @Test
@@ -190,5 +204,4 @@ class AuthServiceTest {
         request.setPassword(password);
         return request;
     }
-
 }
