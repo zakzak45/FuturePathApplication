@@ -130,7 +130,7 @@ git subtree push --prefix backend heroku main
 Check health:
 
 ```bash
-curl https://futurepath-api.herokuapp.com/api/institutions/type/UNIVERSITY
+curl https://futurepath-api-50fdafcedc78.herokuapp.com/api/institutions/type/UNIVERSITY
 ```
 
 ### Stripe webhook
@@ -138,7 +138,7 @@ curl https://futurepath-api.herokuapp.com/api/institutions/type/UNIVERSITY
 In Stripe Dashboard, set the webhook endpoint to:
 
 ```text
-https://futurepath-api.herokuapp.com/api/payments/webhook
+https://futurepath-api-50fdafcedc78.herokuapp.com/api/payments/webhook
 ```
 
 Subscribe to `checkout.session.completed` and copy its signing secret to
@@ -154,7 +154,7 @@ Option B: create a Static Site manually:
 - Root directory: `frontend`
 - Build command: `npm ci && npm run build`
 - Publish directory: `dist`
-- Environment variable: `VITE_API_BASE_URL=https://futurepath-api.herokuapp.com/api`
+- Environment variable: `VITE_API_BASE_URL=https://futurepath-api-50fdafcedc78.herokuapp.com/api`
 - Redirect/rewrite rule: `/*` -> `/index.html` with status 200
 
 `VITE_API_BASE_URL` is read at build time. After changing it, trigger a new
