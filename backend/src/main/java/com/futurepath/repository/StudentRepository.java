@@ -14,6 +14,8 @@ public interface StudentRepository extends JpaRepository<Student, Long> {
     Optional<Student> findByEmailIgnoreCase(String email);
     
     Optional<Student> findByIdNumber(String idNumber);
+
+    Optional<Student> findByPhoneNumber(String phoneNumber);
     
     boolean existsByEmail(String email);
 

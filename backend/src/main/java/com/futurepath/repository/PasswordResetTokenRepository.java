@@ -12,6 +12,8 @@ public interface PasswordResetTokenRepository extends JpaRepository<PasswordRese
 
     Optional<PasswordResetToken> findByTokenHash(String tokenHash);
 
+    Optional<PasswordResetToken> findByUserId(Long userId);
+
     void deleteAllByUserId(Long userId);
 
     long deleteAllByExpiresAtBefore(LocalDateTime now);

@@ -5,6 +5,8 @@ import com.futurepath.dto.ForgotPasswordRequestDTO;
 import com.futurepath.dto.LoginRequestDTO;
 import com.futurepath.dto.RegistrationRequestDTO;
 import com.futurepath.dto.ResetPasswordRequestDTO;
+import com.futurepath.dto.SmsForgotPasswordRequestDTO;
+import com.futurepath.dto.SmsResetPasswordRequestDTO;
 import com.futurepath.exception.ApiException;
 import com.futurepath.exception.AccountAccessException;
 import com.futurepath.security.AuthenticatedUser;
@@ -53,6 +55,24 @@ public class AuthController {
     public ResponseEntity<Map<String, String>> resetPassword(
             @Valid @RequestBody ResetPasswordRequestDTO request) {
         passwordResetService.resetPassword(request.getToken(), request.getNewPassword());
+        return ResponseEntity.ok(Map.of(
+                "message", "Your password has been reset. You can now sign in."));
+    }
+
+    @PostMapping("/forgot-password/sms")
+    @RateLimiter(name = "forgotPassword")
+    public ResponseEntity<Map<String, String>> forgotPasswordSms(
+            @Valid @RequestBody SmsForgotPasswordRequestDTO request) {
+        passwordResetService.requestSmsPasswordReset(request.getPhoneNumber());
+        return ResponseEntity.ok(Map.of(
+                "message", "We sent a 6-digit reset code to that cellphone number."));
+    }
+
+    @PostMapping("/reset-password/sms")
+    public ResponseEntity<Map<String, String>> resetPasswordSms(
+            @Valid @RequestBody SmsResetPasswordRequestDTO request) {
+        passwordResetService.resetPasswordWithSms(
+                request.getPhoneNumber(), request.getCode(), request.getNewPassword());
         return ResponseEntity.ok(Map.of(
                 "message", "Your password has been reset. You can now sign in."));
     }

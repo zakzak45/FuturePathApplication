@@ -35,6 +35,9 @@ public class PasswordResetToken {
     @Column(name = "used_at")
     private LocalDateTime usedAt;
 
+    @Column(name = "attempts")
+    private Integer attempts = 0;
+
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 }
