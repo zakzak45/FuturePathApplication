@@ -3,8 +3,25 @@
 @tailwind utilities;
 
 @layer base {
+  :root {
+    --focus-ring: #60a5fa;
+  }
+
   body {
-    @apply bg-dark-bg text-gray-100 font-sans;
+    @apply bg-dark-bg text-gray-100 font-sans antialiased;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    -webkit-tap-highlight-color: transparent;
   }
 }
 
@@ -12,41 +29,45 @@
   .card {
     @apply bg-dark-card rounded-lg p-6 shadow-lg border border-gray-800;
   }
-  
+
   .btn-primary {
-    @apply bg-primary-blue text-white px-6 py-3 rounded-lg font-medium hover:bg-blue-600 transition-colors duration-200;
+    @apply bg-primary-blue text-white px-6 py-3 rounded-lg font-medium hover:bg-blue-600 transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-60;
   }
-  
+
   .btn-secondary {
     @apply bg-dark-accent text-gray-200 px-6 py-3 rounded-lg font-medium hover:bg-opacity-80 transition-colors duration-200;
   }
-  
+
   .input-field {
-    @apply w-full bg-dark-accent border border-gray-700 rounded-lg px-4 py-3 text-gray-100 focus:outline-none focus:ring-2 focus:ring-primary-blue focus:border-transparent;
+    @apply w-full bg-dark-accent border border-gray-700 rounded-lg px-4 py-3 text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-primary-blue focus:border-transparent;
   }
-  
+
   .nav-link {
     @apply text-gray-300 hover:text-white transition-colors duration-200;
   }
-  
+
   .badge {
     @apply px-3 py-1 rounded-full text-xs font-medium;
   }
-  
+
   .badge-pending {
     @apply bg-yellow-900 text-yellow-200;
   }
-  
+
   .badge-confirmed {
     @apply bg-blue-900 text-blue-200;
   }
-  
+
   .badge-completed {
     @apply bg-green-900 text-green-200;
   }
-  
+
   .badge-cancelled {
     @apply bg-red-900 text-red-200;
+  }
+
+  .skeleton {
+    @apply animate-pulse rounded-lg bg-white/10;
   }
 }
 
@@ -67,4 +88,15 @@
 
 ::-webkit-scrollbar-thumb:hover {
   background: #2a3454;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

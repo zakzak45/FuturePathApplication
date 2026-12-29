@@ -1,6 +1,11 @@
+// The sign-in token is kept in sessionStorage (cleared when the tab closes) and
+// never in localStorage. The profile block holds only display data; the server
+// still checks every role and record on each request.
+
 export const getStoredUser = () => {
   try {
-    return JSON.parse(localStorage.getItem('user') || 'null');
+    const raw = sessionStorage.getItem('user') || localStorage.getItem('user');
+    return raw ? JSON.parse(raw) : null;
   } catch {
     return null;
   }
@@ -13,8 +18,13 @@ export const isSessionExpired = (user) => {
 };
 
 export const clearSession = () => {
-  sessionStorage.removeItem('authToken');
-  localStorage.removeItem('user');
+  try {
+    sessionStorage.removeItem('authToken');
+    sessionStorage.removeItem('user');
+    localStorage.removeItem('user');
+  } catch {
+    // Ignore storage access errors; the server session is still revoked on sign-out.
+  }
 };
 
 export const hasValidSession = (role) => {

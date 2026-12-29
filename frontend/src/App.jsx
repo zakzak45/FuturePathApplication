@@ -1,16 +1,25 @@
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, Link } from 'react-router-dom';
 import { lazy, Suspense } from 'react';
 import Navbar from './components/Navbar';
+import CookieConsent from './components/CookieConsent';
 import { hasValidSession } from './utils/auth';
+import { openCookiePreferences } from './utils/cookieConsent';
 const MarketingHome = lazy(() => import('./pages/MarketingHome'));
 const Login = lazy(() => import('./pages/Login'));
 const PasswordReset = lazy(() => import('./pages/PasswordReset'));
 const PaymentSuccess = lazy(() => import('./pages/PaymentSuccess'));
 const StudentDashboard = lazy(() => import('./pages/StudentDashboard'));
 const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
+const PrivacyPolicy = lazy(() => import('./pages/PrivacyPolicy'));
+const CookiePolicy = lazy(() => import('./pages/CookiePolicy'));
+const NotFound = lazy(() => import('./pages/NotFound'));
 
 function PageFallback() {
-  return <div className="flex min-h-screen items-center justify-center text-gray-400">Loading...</div>;
+  return (
+    <div role="status" className="flex min-h-screen items-center justify-center text-gray-400">
+      Loading…
+    </div>
+  );
 }
 
 function RoleRoute({ role, children }) {
@@ -24,21 +33,30 @@ function App() {
   return (
     <Router>
       <div className="min-h-screen bg-dark-bg">
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[80] focus:rounded-lg focus:bg-primary-blue focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white"
+        >
+          Skip to main content
+        </a>
         <Suspense fallback={<PageFallback />}>
-        <Routes>
-          <Route path="/" element={<><Navbar /><MarketingHome /><Footer /></>} />
-          <Route path="/login" element={<Login />} />
-          <Route path="/register" element={<Login />} />
-          <Route path="/forgot-password" element={<PasswordReset />} />
-          <Route path="/reset-password" element={<PasswordReset />} />
-          <Route path="/student" element={<PaymentSuccess />} />
-          {/* eslint-disable-next-line jsx-a11y/aria-role */}
-          <Route path="/student/dashboard" element={<RoleRoute role="STUDENT"><StudentDashboard /></RoleRoute>} />
-          {/* eslint-disable-next-line jsx-a11y/aria-role */}
-          <Route path="/admin/dashboard" element={<RoleRoute role="ADMIN"><AdminDashboard /></RoleRoute>} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+          <Routes>
+            <Route path="/" element={<><Navbar /><MarketingHome /><Footer /></>} />
+            <Route path="/login" element={<Login />} />
+            <Route path="/register" element={<Login />} />
+            <Route path="/forgot-password" element={<PasswordReset />} />
+            <Route path="/reset-password" element={<PasswordReset />} />
+            <Route path="/student" element={<PaymentSuccess />} />
+            <Route path="/privacy" element={<><Navbar /><PrivacyPolicy /><Footer /></>} />
+            <Route path="/cookies" element={<><Navbar /><CookiePolicy /><Footer /></>} />
+            {/* eslint-disable-next-line jsx-a11y/aria-role */}
+            <Route path="/student/dashboard" element={<RoleRoute role="STUDENT"><StudentDashboard /></RoleRoute>} />
+            {/* eslint-disable-next-line jsx-a11y/aria-role */}
+            <Route path="/admin/dashboard" element={<RoleRoute role="ADMIN"><AdminDashboard /></RoleRoute>} />
+            <Route path="*" element={<><Navbar /><NotFound /><Footer /></>} />
+          </Routes>
         </Suspense>
+        <CookieConsent />
       </div>
     </Router>
   );
@@ -51,9 +69,18 @@ const Footer = () => (
         <p className="font-semibold text-white">FuturePath Applications</p>
         <p className="mt-1">Practical help for your next study application.</p>
       </div>
-      <div className="flex flex-wrap gap-x-5 gap-y-2">
-        <a className="hover:text-white" href="https://wa.me/27697570760">WhatsApp: 069 757 0760</a>
-        <a className="hover:text-white" href="tel:07297934313">Call: 07297934313</a>
+      <div className="flex flex-col gap-3 sm:items-end">
+        <div className="flex flex-wrap gap-x-5 gap-y-2">
+          <Link className="hover:text-white" to="/privacy">Privacy Policy</Link>
+          <Link className="hover:text-white" to="/cookies">Cookie Policy</Link>
+          <button type="button" onClick={openCookiePreferences} className="hover:text-white">
+            Cookie settings
+          </button>
+        </div>
+        <div className="flex flex-wrap gap-x-5 gap-y-2">
+          <a className="hover:text-white" href="https://wa.me/27697570760">WhatsApp: 069 757 0760</a>
+          <a className="hover:text-white" href="tel:07297934313">Call: 072 979 3431</a>
+        </div>
       </div>
     </div>
   </footer>

@@ -28,6 +28,15 @@ jobs:
       - name: Compile Backend
         run: mvn -B clean compile
         working-directory: ./backend
+
+      - name: OWASP Dependency-Check (backend)
+        run: |
+          mvn -B org.owasp:dependency-check-maven:9.0.9:check \
+            -DfailBuildOnCVSS=9 \
+            -DskipTestScope=true \
+            -Dformats=HTML
+        working-directory: ./backend
+        continue-on-error: true
       
       - name: Run Backend Tests
         run: mvn -B test
@@ -66,10 +75,15 @@ jobs:
         run: npm run lint
         working-directory: ./frontend
       
-      - name: Run Tests
+            - name: Run Tests
         run: npm test
         working-directory: ./frontend
-      
+
+      - name: Audit Dependencies (critical only)
+        run: npm audit --audit-level=critical --omit=dev
+        working-directory: ./frontend
+        continue-on-error: true
+
       - name: Build for Production
         run: npm run build
         working-directory: ./frontend

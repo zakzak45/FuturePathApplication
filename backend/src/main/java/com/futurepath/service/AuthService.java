@@ -29,6 +29,12 @@ public class AuthService {
 
     public record TwoFactorSetup(String secret, String otpAuthUri) {}
 
+    // A valid BCrypt hash used to keep login timing similar when the email does not exist.
+    private static final String DUMMY_PASSWORD_HASH =
+            "$2a$10$7EqJtq98hPqEX7fNZaFWoOa2ZKai0lFd9pR9m6Q3z1p6U4o5x7wq2";
+    private static final String INVALID_CREDENTIALS_MESSAGE =
+            "The email or password is incorrect. Check the details and try again.";
+
     public AuthService(UserRepository userRepository,
                        StudentRepository studentRepository,
                        PasswordEncoder passwordEncoder,
@@ -44,18 +50,21 @@ public class AuthService {
     @Transactional
     public AuthResponseDTO login(LoginRequestDTO request) {
         String email = request.getEmail() == null ? "" : request.getEmail().trim();
-        User user = userRepository.findByEmailIgnoreCase(email)
-                .orElseThrow(() -> new ApiException(
-                        HttpStatus.UNAUTHORIZED,
-                        "USER_NOT_FOUND",
-                        "No account exists with this email address. Check the spelling or create an account."));
+        User user = userRepository.findByEmailIgnoreCase(email).orElse(null);
+        if (user == null) {
+            // Perform a hash comparison so the response time does not reveal whether the email exists.
+            passwordEncoder.matches(request.getPassword() == null ? "" : request.getPassword(),
+                    DUMMY_PASSWORD_HASH);
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS",
+                    INVALID_CREDENTIALS_MESSAGE);
+        }
 
         if (!isEncodedPassword(user.getPassword())
                 || !passwordEncoder.matches(request.getPassword(), user.getPassword())) {
             throw new ApiException(
                     HttpStatus.UNAUTHORIZED,
-                    "INVALID_PASSWORD",
-                    "The password is incorrect. Try again or use Forgot password.");
+                    "INVALID_CREDENTIALS",
+                    INVALID_CREDENTIALS_MESSAGE);
         }
         if (!Boolean.TRUE.equals(user.getIsActive())) {
             throw new AccountAccessException("This account is inactive. Contact a FuturePath administrator.");

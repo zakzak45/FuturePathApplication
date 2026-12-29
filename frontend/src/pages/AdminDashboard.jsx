@@ -4,6 +4,8 @@ import { Download, FileText, LogOut, Eye } from 'lucide-react';
 import { applicationRequestAPI, adminStudentAPI, authAPI, studentDocumentAPI } from '../services/api';
 import { saveBlobAsFile } from '../utils/downloadFile';
 import { clearSession, getStoredUser, hasValidSession } from '../utils/auth';
+import usePageMeta from '../utils/usePageMeta';
+import ConfirmDialog from '../components/ConfirmDialog';
 
 const AdminDashboard = () => {
   const navigate = useNavigate();
@@ -15,9 +17,12 @@ const AdminDashboard = () => {
   const [filter, setFilter] = useState('ALL');
   const [selectedRequest, setSelectedRequest] = useState(null);
   const [showDetailModal, setShowDetailModal] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const [adminNotes, setAdminNotes] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  usePageMeta('Admin dashboard | FuturePath Applications', 'FuturePath staff dashboard.', { noindex: true });
 
   useEffect(() => {
     if (!hasValidSession('ADMIN')) {
@@ -57,15 +62,19 @@ const AdminDashboard = () => {
     }
   };
 
-  const handleDeleteStudent = async (studentId) => {
-    if (!window.confirm('Remove this student and their requests?')) return;
+  const handleDeleteStudent = async () => {
+    if (!pendingDelete) return;
+    setDeleting(true);
     try {
-      await adminStudentAPI.delete(studentId);
-      setStudents((current) => current.filter((student) => student.id !== studentId));
+      await adminStudentAPI.delete(pendingDelete.id);
+      setStudents((current) => current.filter((student) => student.id !== pendingDelete.id));
       setNotice('Student removed.');
+      setPendingDelete(null);
       fetchRequests();
     } catch (error) {
       setError(error.response?.data?.message || 'Could not remove this student.');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -195,10 +204,16 @@ const AdminDashboard = () => {
     return colors[status] || 'badge';
   };
 
-  if (!user) return null;
+  if (!user) {
+    return (
+      <div id="main-content" role="status" className="flex min-h-screen items-center justify-center text-gray-400">
+        Loading admin dashboard…
+      </div>
+    );
+  }
 
   return (
-    <div className="min-h-screen bg-dark-bg">
+    <div id="main-content" className="min-h-screen bg-dark-bg">
       {/* Header */}
       <div className="bg-dark-card border-b border-gray-800">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
@@ -329,7 +344,7 @@ const AdminDashboard = () => {
                       <td className="px-3 py-3">
                         <button
                           type="button"
-                          onClick={() => handleDeleteStudent(student.id)}
+                          onClick={() => setPendingDelete(student)}
                           className="text-red-300 hover:text-red-200 text-xs"
                         >
                           Remove
@@ -677,6 +692,17 @@ const AdminDashboard = () => {
         </div>
       )}
       </div>
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        title="Remove this student?"
+        description={pendingDelete
+          ? `This permanently removes ${pendingDelete.firstName} ${pendingDelete.lastName}, their requests and their documents. This cannot be undone.`
+          : ''}
+        confirmLabel="Remove student"
+        busy={deleting}
+        onConfirm={handleDeleteStudent}
+        onCancel={() => { if (!deleting) setPendingDelete(null); }}
+      />
     </div>
   );
 };

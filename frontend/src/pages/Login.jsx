@@ -4,6 +4,7 @@ import { ArrowLeft, GraduationCap, LogIn, UserPlus } from 'lucide-react';
 import { authAPI } from '../services/api';
 import { getAuthErrorMessage } from '../utils/authError';
 import { validateRegistration } from '../utils/validation';
+import usePageMeta from '../utils/usePageMeta';
 
 const emptyForm = {
   fullName: '',
@@ -28,6 +29,11 @@ const provinces = [
 const Login = () => {
   const navigate = useNavigate();
   const isLogin = useLocation().pathname !== '/register';
+  usePageMeta(
+    isLogin ? 'Sign in | FuturePath Applications' : 'Create a student account | FuturePath Applications',
+    'Sign in to your FuturePath student or admin account, or create a new student account.',
+    { noindex: true },
+  );
   const [formData, setFormData] = useState(emptyForm);
   const [twoFactorCode, setTwoFactorCode] = useState('');
   const [requiresTwoFactor, setRequiresTwoFactor] = useState(false);
@@ -60,7 +66,8 @@ const Login = () => {
       }
       const { accessToken, ...userProfile } = user;
       sessionStorage.setItem('authToken', accessToken);
-      localStorage.setItem('user', JSON.stringify(userProfile));
+      sessionStorage.setItem('user', JSON.stringify(userProfile));
+      localStorage.removeItem('user');
       navigate(userProfile.role === 'ADMIN' ? '/admin/dashboard' : '/student/dashboard', { replace: true });
     } catch (requestError) {
       const message = getAuthErrorMessage(requestError, isLogin ? 'login' : 'register');
@@ -78,7 +85,7 @@ const Login = () => {
   };
 
   return (
-    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-dark-bg px-4 py-10 sm:px-6">
+    <main id="main-content" className="relative flex min-h-screen items-center justify-center overflow-hidden bg-dark-bg px-4 py-10 sm:px-6">
       <div className="pointer-events-none absolute -right-36 -top-32 h-96 w-96 rounded-full bg-primary-blue/10 blur-3xl" />
       <div className="relative w-full max-w-2xl">
         <Link to="/" className="mb-6 inline-flex items-center gap-2 text-sm text-gray-400 hover:text-white">
@@ -200,7 +207,9 @@ const Login = () => {
 
             {!isLogin && (
               <p className="text-xs leading-5 text-gray-400">
-                Your details and uploaded files are used only to prepare and manage your FuturePath requests.
+                Your details and uploaded files are used only to prepare and manage your FuturePath requests. Read our{' '}
+                <Link to="/privacy" className="underline hover:text-white">Privacy Policy</Link> and{' '}
+                <Link to="/cookies" className="underline hover:text-white">Cookie Policy</Link>.
               </p>
             )}
             {isLogin && requiresTwoFactor && (

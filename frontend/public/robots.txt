@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /
+Disallow: /student
+Disallow: /student/dashboard
+Disallow: /admin
+Disallow: /admin/dashboard
+Disallow: /forgot-password
+Disallow: /reset-password
+
+Sitemap: https://futurepath.co.za/sitemap.xml

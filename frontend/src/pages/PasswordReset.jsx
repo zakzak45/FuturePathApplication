@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, GraduationCap, KeyRound, Mail, Smartphone } from 'lucide-react';
 import { authAPI } from '../services/api';
 import { getAuthErrorMessage } from '../utils/authError';
+import usePageMeta from '../utils/usePageMeta';
 
 const passwordMessage = 'Use a password you did not use before, with at least 8 characters.';
 
@@ -17,6 +18,11 @@ const PasswordReset = () => {
   const navigate = useNavigate();
   const token = new URLSearchParams(location.search).get('token') || '';
   const isReset = location.pathname === '/reset-password';
+  usePageMeta(
+    isReset ? 'Reset password | FuturePath Applications' : 'Forgot password | FuturePath Applications',
+    'Reset your FuturePath password with an email link or SMS code.',
+    { noindex: true },
+  );
 
   const [method, setMethod] = useState('email');
   const [email, setEmail] = useState('');
@@ -154,7 +160,7 @@ const PasswordReset = () => {
   );
 
   return (
-    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-dark-bg px-4 py-10 sm:px-6">
+    <main id="main-content" className="relative flex min-h-screen items-center justify-center overflow-hidden bg-dark-bg px-4 py-10 sm:px-6">
       <div className="pointer-events-none absolute -right-36 -top-32 h-96 w-96 rounded-full bg-primary-blue/10 blur-3xl" />
       <div className="relative w-full max-w-md">
         <Link to="/login" className="mb-6 inline-flex items-center gap-2 text-sm text-gray-400 hover:text-white">

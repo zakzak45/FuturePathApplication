@@ -27,6 +27,7 @@ import {
 } from '../services/api';
 import { saveBlobAsFile } from '../utils/downloadFile';
 import { clearSession, getStoredUser, hasValidSession } from '../utils/auth';
+import usePageMeta from '../utils/usePageMeta';
 import {
   publicTvetAdmissions2027,
   universityAdmissions2027,
@@ -178,6 +179,7 @@ const StudentDashboard = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const user = getStoredUser();
+  usePageMeta('Student portal | FuturePath Applications', 'Your FuturePath student portal.', { noindex: true });
   const [profile, setProfile] = useState(null);
   const [requests, setRequests] = useState([]);
   const [documents, setDocuments] = useState([]);
@@ -237,6 +239,15 @@ const StudentDashboard = () => {
     }
     return undefined;
   }, [location.search]);
+
+  useEffect(() => {
+    if (!showForm) return undefined;
+    const handleKey = (event) => {
+      if (event.key === 'Escape' && !saving) setShowForm(false);
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [showForm, saving]);
 
   useEffect(() => {
     if (!hasValidSession('STUDENT')) {
@@ -448,12 +459,31 @@ const StudentDashboard = () => {
     setShowForm(true);
   };
 
+  const closeRequestForm = () => {
+    if (!saving) setShowForm(false);
+  };
+
   if (loading) {
-    return <main className="mx-auto max-w-7xl px-4 py-16 text-center text-gray-400">Loading your student portal…</main>;
+    return (
+      <main id="main-content" className="min-h-screen bg-dark-bg" aria-busy="true">
+        <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+          <span className="sr-only" role="status">Loading your student portal…</span>
+          <div className="skeleton h-48 w-full rounded-3xl" aria-hidden="true" />
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,1.7fr)_minmax(280px,1fr)]">
+            <div className="space-y-4">
+              <div className="skeleton h-6 w-40" aria-hidden="true" />
+              <div className="skeleton h-36 w-full rounded-2xl" aria-hidden="true" />
+              <div className="skeleton h-36 w-full rounded-2xl" aria-hidden="true" />
+            </div>
+            <div className="skeleton h-72 w-full rounded-2xl" aria-hidden="true" />
+          </div>
+        </div>
+      </main>
+    );
   }
 
   return (
-    <main className="min-h-screen bg-dark-bg">
+    <main id="main-content" className="min-h-screen bg-dark-bg">
       <header className="sticky top-0 z-30 border-b border-white/5 bg-dark-bg/85 backdrop-blur-xl">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3">
@@ -887,8 +917,17 @@ const StudentDashboard = () => {
       </div>
 
       {showForm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" role="presentation">
-          <section role="dialog" aria-modal="true" aria-labelledby="request-title" className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-gray-700 bg-dark-card p-6 shadow-2xl sm:p-8">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+          role="presentation"
+          onClick={(event) => { if (event.target === event.currentTarget) closeRequestForm(); }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="request-title"
+            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-gray-700 bg-dark-card p-6 shadow-2xl sm:p-8"
+          >
             <h2 id="request-title" className="text-2xl font-bold text-white">Request assistance</h2>
             <p className="mt-2 text-sm text-gray-400">Your profile details and any subject marks you entered will be shared with the FuturePath team for this request.</p>
             {!profileReady && (
@@ -980,7 +1019,7 @@ const StudentDashboard = () => {
               </div>
 
               <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-                <button type="button" onClick={() => setShowForm(false)} className="btn-secondary">Cancel</button>
+                <button type="button" onClick={closeRequestForm} className="btn-secondary">Cancel</button>
                 <button type="submit" disabled={saving || !profileReady} className="btn-primary disabled:opacity-60">
                   {saving ? 'Sending…' : !profileReady ? 'Complete your profile first' : 'Send request'}
                 </button>

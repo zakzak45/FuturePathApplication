@@ -88,20 +88,23 @@ class AuthServiceTest {
     }
 
     @Test
-    void givesASpecificErrorWhenNoAccountExistsForTheEmail() {
+    void returnsAGenericErrorWhenNoAccountExistsForTheEmail() {
         when(userRepository.findByEmailIgnoreCase("missing@example.com")).thenReturn(Optional.empty());
 
         ApiException exception = assertThrows(
                 ApiException.class,
                 () -> authService.login(request("missing@example.com", "correct")));
 
-        assertEquals("USER_NOT_FOUND", exception.getCode());
-        assertEquals("No account exists with this email address. Check the spelling or create an account.",
+        assertEquals("INVALID_CREDENTIALS", exception.getCode());
+        assertEquals("The email or password is incorrect. Check the details and try again.",
                 exception.getMessage());
+        // The dummy hash comparison keeps timing similar to a real password check.
+        verify(passwordEncoder).matches(org.mockito.ArgumentMatchers.eq("correct"),
+                org.mockito.ArgumentMatchers.anyString());
     }
 
     @Test
-    void givesASpecificErrorWhenThePasswordIsIncorrect() {
+    void returnsTheSameGenericErrorWhenThePasswordIsIncorrect() {
         User user = user(User.UserRole.ADMIN);
         when(userRepository.findByEmailIgnoreCase("admin@example.com")).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("incorrect", ENCODED_PASSWORD)).thenReturn(false);
@@ -110,7 +113,9 @@ class AuthServiceTest {
                 ApiException.class,
                 () -> authService.login(request("admin@example.com", "incorrect")));
 
-        assertEquals("INVALID_PASSWORD", exception.getCode());
+        assertEquals("INVALID_CREDENTIALS", exception.getCode());
+        assertEquals("The email or password is incorrect. Check the details and try again.",
+                exception.getMessage());
         verify(userRepository, never()).save(any());
     }
 
@@ -124,7 +129,7 @@ class AuthServiceTest {
                 ApiException.class,
                 () -> authService.login(request("admin@example.com", "correct")));
 
-        assertEquals("INVALID_PASSWORD", exception.getCode());
+        assertEquals("INVALID_CREDENTIALS", exception.getCode());
         verify(passwordEncoder, never()).matches(any(), any());
     }
 

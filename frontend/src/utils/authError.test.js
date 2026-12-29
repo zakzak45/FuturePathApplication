@@ -2,19 +2,13 @@ import { describe, it, expect } from 'vitest';
 import { getAuthErrorMessage } from './authError.js';
 
 describe('getAuthErrorMessage', () => {
-  it('reports invalid sign-in credentials specifically', () => {
+  it('reports a generic sign-in error without revealing whether an account exists', () => {
     expect(
       getAuthErrorMessage({ response: { status: 401, data: {
-        code: 'USER_NOT_FOUND',
-        message: 'No account exists with this email address. Check the spelling or create an account.',
+        code: 'INVALID_CREDENTIALS',
+        message: 'The email or password is incorrect. Check the details and try again.',
       } } })
-    ).toBe('No account exists with this email address. Check the spelling or create an account.');
-    expect(
-      getAuthErrorMessage({ response: { status: 401, data: {
-        code: 'INVALID_PASSWORD',
-        message: 'The password is incorrect. Try again or use Forgot password.',
-      } } })
-    ).toBe('The password is incorrect. Try again or use Forgot password.');
+    ).toBe('The email or password is incorrect. Check the details and try again.');
   });
 
   it('reports backend connectivity and timeout errors clearly', () => {

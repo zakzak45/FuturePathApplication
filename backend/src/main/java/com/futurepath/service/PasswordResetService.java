@@ -60,16 +60,11 @@ public class PasswordResetService {
             throw new IllegalArgumentException("Email address is required");
         }
 
-        User user = userRepository.findByEmailIgnoreCase(email.trim())
-                .orElseThrow(() -> new ApiException(
-                        HttpStatus.NOT_FOUND,
-                        "ACCOUNT_NOT_FOUND",
-                        "No account exists with this email address. Check the spelling or create an account."));
-        if (!Boolean.TRUE.equals(user.getIsActive())) {
-            throw new ApiException(
-                    HttpStatus.FORBIDDEN,
-                    "ACCOUNT_INACTIVE",
-                    "This account is inactive. Contact a FuturePath administrator.");
+        User user = userRepository.findByEmailIgnoreCase(email.trim()).orElse(null);
+        // Do not reveal whether an email exists or whether the account is active.
+        if (user == null || !Boolean.TRUE.equals(user.getIsActive())) {
+            log.info("Password reset requested for an unknown or inactive account. No email sent.");
+            return;
         }
 
         LocalDateTime now = LocalDateTime.now();
@@ -130,7 +125,12 @@ public class PasswordResetService {
         } catch (IllegalArgumentException exception) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_PHONE_NUMBER", exception.getMessage());
         }
-        User user = requireActiveUserForPhone(phoneNumber);
+        User user = findActiveUserForPhone(phoneNumber);
+        // Do not reveal whether a cellphone number is registered.
+        if (user == null) {
+            log.info("SMS password reset requested for an unknown or inactive account. No SMS sent.");
+            return;
+        }
 
         LocalDateTime now = LocalDateTime.now();
         tokenRepository.deleteAllByUserId(user.getId());
@@ -159,7 +159,10 @@ public class PasswordResetService {
         }
         StudentInputValidator.validatePassword(newPassword);
 
-        User user = requireActiveUserForPhone(phoneNumber);
+        User user = findActiveUserForPhone(phoneNumber);
+        if (user == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_RESET_CODE", INVALID_SMS_CODE_MESSAGE);
+        }
         LocalDateTime now = LocalDateTime.now();
 
         PasswordResetToken record = tokenRepository.findByUserId(user.getId())
@@ -213,24 +216,14 @@ public class PasswordResetService {
         }
     }
 
-    private User requireActiveUserForPhone(String phoneNumber) {
-        Student student = studentRepository.findByPhoneNumber(phoneNumber)
-                .orElseThrow(() -> new ApiException(
-                        HttpStatus.NOT_FOUND,
-                        "PHONE_NOT_FOUND",
-                        "No account exists with this cellphone number. Check the number or create an account."));
-        User user = userRepository.findByEmailIgnoreCase(student.getEmail())
-                .orElseThrow(() -> new ApiException(
-                        HttpStatus.NOT_FOUND,
-                        "ACCOUNT_NOT_FOUND",
-                        "No account exists for this student profile. Contact a FuturePath administrator."));
-        if (!Boolean.TRUE.equals(user.getIsActive())) {
-            throw new ApiException(
-                    HttpStatus.FORBIDDEN,
-                    "ACCOUNT_INACTIVE",
-                    "This account is inactive. Contact a FuturePath administrator.");
+    private User findActiveUserForPhone(String phoneNumber) {
+        Student student = studentRepository.findByPhoneNumber(phoneNumber).orElse(null);
+        if (student == null) {
+            return null;
         }
-        return user;
+        return userRepository.findByEmailIgnoreCase(student.getEmail())
+                .filter(user -> Boolean.TRUE.equals(user.getIsActive()))
+                .orElse(null);
     }
 
     private void ensurePasswordIsDifferent(String newPassword, User user) {

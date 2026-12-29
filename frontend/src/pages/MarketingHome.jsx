@@ -11,6 +11,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import usePageMeta from '../utils/usePageMeta';
 
 const services = [
   {
@@ -64,8 +65,14 @@ const benefits = [
   'Updates in your student portal',
 ];
 
-const MarketingHome = () => (
-  <main>
+const MarketingHome = () => {
+  usePageMeta(
+    'FuturePath Applications | Student application support',
+    'FuturePath gives Grade 12 learners and prospective students affordable, personal support with university, TVET, NSFAS and CAO applications.',
+  );
+
+  return (
+  <main id="main-content">
     <section className="relative isolate overflow-hidden">
       <div className="pointer-events-none absolute -right-36 -top-32 -z-10 h-[34rem] w-[34rem] rounded-full bg-blue-500/10 blur-3xl" />
       <div className="pointer-events-none absolute -left-40 bottom-0 -z-10 h-96 w-96 rounded-full bg-cyan-400/5 blur-3xl" />
@@ -212,6 +219,7 @@ const MarketingHome = () => (
       </div>
     </section>
   </main>
-);
+  );
+};
 
 export default MarketingHome;

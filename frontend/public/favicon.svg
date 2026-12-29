@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="FuturePath">
+  <rect width="64" height="64" rx="14" fill="#0A0E27"/>
+  <path d="M32 16 8 27l24 11 19-8.7V41h5V27L32 16Z" fill="#3B82F6"/>
+  <path d="M19 38v8c0 4 6 7 13 7s13-3 13-7v-8l-13 6-13-6Z" fill="#93C5FD"/>
+</svg>
