@@ -102,6 +102,12 @@ public class RateLimitFilter extends OncePerRequestFilter {
         if (path.startsWith("/api/auth/forgot-password") || path.startsWith("/api/auth/reset-password")) {
             return 5;
         }
+        if (path.equals("/api/auth/resend-verification")) {
+            return 5;
+        }
+        if (path.equals("/api/auth/verify-email")) {
+            return 20;
+        }
         if (path.startsWith("/api/auth/2fa/")) {
             return 10;
         }

@@ -60,7 +60,7 @@ const PrivacyPolicy = () => {
           <Section title="Sharing">
             <p>
               Your information is used by the FuturePath team to provide the service you requested. Payment processing
-              is handled by Stripe. Email and SMS delivery use the configured mail and SMS providers. We share data
+              is handled by Stripe. Account verification, password reset and update emails are sent by our configured email provider. We share data
               only where needed to deliver the service or where the law requires it.
             </p>
           </Section>

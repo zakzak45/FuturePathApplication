@@ -1,0 +1,7 @@
+Hello {{name}},
+
+The verification link you used is no longer valid. Open the FuturePath verification page and request a new email. Only the newest link will work.
+
+{{actionUrl}}
+
+FuturePath Applications

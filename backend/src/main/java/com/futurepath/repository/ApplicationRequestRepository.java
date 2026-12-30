@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface ApplicationRequestRepository extends JpaRepository<ApplicationRequest, Long> {
@@ -20,4 +21,6 @@ public interface ApplicationRequestRepository extends JpaRepository<ApplicationR
     boolean existsByBursaryPreferences_Id(Long bursaryId);
     
     List<ApplicationRequest> findByStudentIdOrderByCreatedAtDesc(Long studentId);
+
+    Optional<ApplicationRequest> findFirstByStudentIdOrderByCreatedAtDesc(Long studentId);
 }

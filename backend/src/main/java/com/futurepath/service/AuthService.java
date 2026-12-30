@@ -26,6 +26,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final SessionTokenService sessionTokenService;
     private final TotpService totpService;
+    private final EmailVerificationService emailVerificationService;
 
     public record TwoFactorSetup(String secret, String otpAuthUri) {}
 
@@ -34,17 +35,21 @@ public class AuthService {
             "$2a$10$7EqJtq98hPqEX7fNZaFWoOa2ZKai0lFd9pR9m6Q3z1p6U4o5x7wq2";
     private static final String INVALID_CREDENTIALS_MESSAGE =
             "The email or password is incorrect. Check the details and try again.";
+    private static final String GENERIC_REGISTRATION_MESSAGE =
+            "Check your inbox for a verification link to activate your account. If you do not see it, check your spam folder or request a new link.";
 
     public AuthService(UserRepository userRepository,
                        StudentRepository studentRepository,
                        PasswordEncoder passwordEncoder,
                        SessionTokenService sessionTokenService,
-                       TotpService totpService) {
+                       TotpService totpService,
+                       EmailVerificationService emailVerificationService) {
         this.userRepository = userRepository;
         this.studentRepository = studentRepository;
         this.passwordEncoder = passwordEncoder;
         this.sessionTokenService = sessionTokenService;
         this.totpService = totpService;
+        this.emailVerificationService = emailVerificationService;
     }
 
     @Transactional
@@ -68,6 +73,10 @@ public class AuthService {
         }
         if (!Boolean.TRUE.equals(user.getIsActive())) {
             throw new AccountAccessException("This account is inactive. Contact a FuturePath administrator.");
+        }
+        if (!Boolean.TRUE.equals(user.getEmailVerified())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "EMAIL_NOT_VERIFIED",
+                    "Verify your email address before signing in. Check your inbox for the verification link, or request a new one.");
         }
         if (user.getRole() == null) {
             throw new AccountAccessException("This account has no configured role. Contact a FuturePath administrator.");
@@ -115,11 +124,15 @@ public class AuthService {
                 : StudentInputValidator.normalizePhone(request.getGuardianPhone(), "Parent or guardian phone number");
 
         String email = request.getEmail().trim().toLowerCase(Locale.ROOT);
-        if (userRepository.existsByEmailIgnoreCase(email) || studentRepository.existsByEmailIgnoreCase(email)) {
-            throw new ApiException(
-                    HttpStatus.CONFLICT,
-                    "EMAIL_ALREADY_EXISTS",
-                    "An account already exists with this email address. Sign in instead.");
+        // Do not reveal whether the email already exists (prevents account enumeration).
+        // Existing unverified accounts receive a fresh verification link instead.
+        var existingUser = userRepository.findByEmailIgnoreCase(email);
+        if (existingUser.isPresent() || studentRepository.existsByEmailIgnoreCase(email)) {
+            existingUser
+                    .filter(existing -> Boolean.TRUE.equals(existing.getIsActive())
+                            && !Boolean.TRUE.equals(existing.getEmailVerified()))
+                    .ifPresent(existing -> emailVerificationService.issueVerification(existing, true));
+            return AuthResponseDTO.verificationPending(email, GENERIC_REGISTRATION_MESSAGE);
         }
         if (studentRepository.existsByIdNumber(idNumber)) {
             throw new ApiException(
@@ -142,7 +155,7 @@ public class AuthService {
         student.setResidentialAddress(request.getResidentialAddress());
         student.setGuardianName(request.getGuardianName());
         student.setGuardianPhone(guardianPhone);
-        Student savedStudent = studentRepository.save(student);
+        studentRepository.save(student);
 
         User user = new User();
         user.setEmail(email);
@@ -150,10 +163,11 @@ public class AuthService {
         user.setName(request.getFullName().trim());
         user.setRole(User.UserRole.STUDENT);
         user.setIsActive(true);
+        user.setEmailVerified(false);
         User savedUser = userRepository.save(user);
 
-        SessionTokenService.IssuedSession session = sessionTokenService.issue(savedUser, savedStudent.getId());
-        return toResponse(savedUser, savedStudent.getId(), session);
+        emailVerificationService.issueVerification(savedUser, false);
+        return AuthResponseDTO.verificationPending(email, GENERIC_REGISTRATION_MESSAGE);
     }
 
     public void logout(String accessToken) {
@@ -231,7 +245,9 @@ public class AuthService {
                 user.getRole().toString(),
                 studentId,
                 session.accessToken(),
-                session.expiresAt()
+                session.expiresAt(),
+                false,
+                null
         );
     }
 }

@@ -54,6 +54,24 @@ public class Institution {
     @Column(name = "life_orientation_counts")
     private Boolean lifeOrientationCounts;
 
+    @Column(name = "application_url", length = 1000)
+    private String applicationUrl;
+
+    @Column(name = "application_opening_date")
+    private java.time.LocalDate applicationOpeningDate;
+
+    @Column(name = "application_closing_date")
+    private java.time.LocalDate applicationClosingDate;
+
+    @Column(name = "application_closing_time")
+    private java.time.LocalTime applicationClosingTime;
+
+    @Column(name = "academic_year")
+    private Integer academicYear;
+
+    @Column(name = "application_dates_updated_at")
+    private java.time.Instant applicationDatesUpdatedAt;
+
     @ElementCollection
     @CollectionTable(name = "institution_aps_bands", joinColumns = @JoinColumn(name = "institution_id"))
     @OrderBy("minimumMark ASC")

@@ -16,4 +16,10 @@ public class AuthResponseDTO {
     private Long studentId;
     private String accessToken;
     private LocalDateTime expiresAt;
+    private boolean verificationRequired;
+    private String message;
+
+    public static AuthResponseDTO verificationPending(String email, String message) {
+        return new AuthResponseDTO(null, email, null, null, null, null, null, true, message);
+    }
 }

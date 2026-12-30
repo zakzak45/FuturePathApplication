@@ -46,7 +46,9 @@ public class BearerTokenAuthenticationFilter extends OncePerRequestFilter {
 
     private java.util.Optional<UsernamePasswordAuthenticationToken> activeUserFor(AuthSession session) {
         return userRepository.findById(session.getUserId())
-                .filter(user -> Boolean.TRUE.equals(user.getIsActive()) && user.getRole() != null)
+                .filter(user -> Boolean.TRUE.equals(user.getIsActive())
+                        && Boolean.TRUE.equals(user.getEmailVerified())
+                        && user.getRole() != null)
                 .map(user -> {
                     AuthenticatedUser principal = new AuthenticatedUser(
                             user.getId(),

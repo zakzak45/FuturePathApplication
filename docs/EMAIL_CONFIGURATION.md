@@ -1,0 +1,57 @@
+# Email and business email configuration
+
+All system mail goes through `EmailService`. Sender identity is separate from templates and comes from configuration. The backend uses Spring Mail (`JavaMailSender`) over SMTP.
+
+## Backend environment variables
+
+| Variable | Purpose | Default |
+| --- | --- | --- |
+| `MAIL_HOST` | SMTP host | empty (email disabled) |
+| `MAIL_PORT` | SMTP port | `587` |
+| `MAIL_USERNAME` | SMTP login | empty |
+| `MAIL_PASSWORD` | SMTP password or app password | empty |
+| `MAIL_SMTP_AUTH` | SMTP authentication | `true` |
+| `MAIL_SMTP_STARTTLS` | Enable STARTTLS | `true` |
+| `MAIL_SMTP_STARTTLS_REQUIRED` | Require STARTTLS (true in `prod`) | `false` |
+| `MAIL_SMTP_SSL` | Use SMTPS | `false` |
+| `MAIL_CONNECTION_TIMEOUT_MS` | SMTP connect timeout | `10000` |
+| `MAIL_TIMEOUT_MS` | SMTP read timeout | `10000` |
+| `MAIL_WRITE_TIMEOUT_MS` | SMTP write timeout | `10000` |
+| `MAIL_FROM` | Sender email address | `no-reply@futurepath.co.za` |
+| `MAIL_FROM_NAME` | Sender display name | `FuturePath Applications` |
+| `EMAIL_VERIFICATION_TTL_HOURS` | Verification token lifetime | `24` |
+| `FRONTEND_URL` | Base URL used in verification and reset links | `http://localhost:3000` |
+| `SPRING_PROFILES_ACTIVE` | Use `prod` in production | unset |
+
+No SMTP credentials or API keys are stored in source code or `application.yml`.
+
+## Business email readiness
+
+The proposed domain addresses (for example `no-reply@futurepathapplication.com`, `support@futurepathapplication.com`) are **not created by this code**. They only work after the domain, mailbox and DNS records are set up with a provider.
+
+Recommended steps for a provider such as Zoho Mail:
+
+1. Create the business mailbox (for example `no-reply@futurepathapplication.com`).
+2. Add the provider's DNS records for the domain (MX, SPF, DKIM and DMARC as given by the provider).
+3. Enable SMTP access for the mailbox (or create an app-specific password).
+4. Set the Heroku config vars:
+   - `MAIL_HOST=smtp.zoho.com`
+   - `MAIL_PORT=587`
+   - `MAIL_USERNAME=no-reply@futurepathapplication.com`
+   - `MAIL_PASSWORD=<mailbox or app password>`
+   - `MAIL_FROM=no-reply@futurepathapplication.com`
+   - `MAIL_FROM_NAME=FuturePath Applications`
+   - `MAIL_SMTP_AUTH=true`
+   - `MAIL_SMTP_STARTTLS=true`
+   - `MAIL_SMTP_STARTTLS_REQUIRED=true`
+   - `SPRING_PROFILES_ACTIVE=prod`
+5. Restart the backend and confirm the startup log says the email service is configured.
+
+No code change is needed to switch providers or sender addresses; change the environment variables only.
+
+## Reliability
+
+- Verification emails are sent asynchronously on a small bounded thread pool (`emailTaskExecutor`).
+- Each verification email is retried once before giving up; the user can request a new link.
+- Development mode without `MAIL_HOST` logs a warning but never logs tokens or links.
+- Production mode without `MAIL_HOST` returns a clear configuration error for password reset requests; verification mail is skipped and logged.

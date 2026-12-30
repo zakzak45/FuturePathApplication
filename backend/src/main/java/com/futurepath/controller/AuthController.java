@@ -3,14 +3,15 @@ package com.futurepath.controller;
 import com.futurepath.dto.AuthResponseDTO;
 import com.futurepath.dto.ForgotPasswordRequestDTO;
 import com.futurepath.dto.LoginRequestDTO;
+import com.futurepath.dto.EmailVerificationRequestDTO;
 import com.futurepath.dto.RegistrationRequestDTO;
+import com.futurepath.dto.ResendVerificationRequestDTO;
 import com.futurepath.dto.ResetPasswordRequestDTO;
-import com.futurepath.dto.SmsForgotPasswordRequestDTO;
-import com.futurepath.dto.SmsResetPasswordRequestDTO;
 import com.futurepath.exception.ApiException;
 import com.futurepath.exception.AccountAccessException;
 import com.futurepath.security.AuthenticatedUser;
 import com.futurepath.service.AuthService;
+import com.futurepath.service.EmailVerificationService;
 import com.futurepath.service.PasswordResetService;
 import io.github.resilience4j.ratelimiter.annotation.RateLimiter;
 import jakarta.validation.Valid;
@@ -31,6 +32,7 @@ public class AuthController {
 
     private final AuthService authService;
     private final PasswordResetService passwordResetService;
+    private final EmailVerificationService emailVerificationService;
 
     @PostMapping("/login")
     public ResponseEntity<AuthResponseDTO> login(@Valid @RequestBody LoginRequestDTO credentials) {
@@ -59,22 +61,20 @@ public class AuthController {
                 "message", "Your password has been reset. You can now sign in."));
     }
 
-    @PostMapping("/forgot-password/sms")
-    @RateLimiter(name = "forgotPassword")
-    public ResponseEntity<Map<String, String>> forgotPasswordSms(
-            @Valid @RequestBody SmsForgotPasswordRequestDTO request) {
-        passwordResetService.requestSmsPasswordReset(request.getPhoneNumber());
+    @PostMapping("/verify-email")
+    public ResponseEntity<Map<String, String>> verifyEmail(
+            @Valid @RequestBody EmailVerificationRequestDTO request) {
+        emailVerificationService.verifyEmail(request.getToken());
         return ResponseEntity.ok(Map.of(
-                "message", "We sent a 6-digit reset code to that cellphone number."));
+                "message", "Your email address is verified. You can now sign in."));
     }
 
-    @PostMapping("/reset-password/sms")
-    public ResponseEntity<Map<String, String>> resetPasswordSms(
-            @Valid @RequestBody SmsResetPasswordRequestDTO request) {
-        passwordResetService.resetPasswordWithSms(
-                request.getPhoneNumber(), request.getCode(), request.getNewPassword());
+    @PostMapping("/resend-verification")
+    public ResponseEntity<Map<String, String>> resendVerification(
+            @Valid @RequestBody ResendVerificationRequestDTO request) {
+        emailVerificationService.resendVerification(request.getEmail());
         return ResponseEntity.ok(Map.of(
-                "message", "Your password has been reset. You can now sign in."));
+                "message", "If an unverified account exists for that email, we sent a new verification link."));
     }
 
     @PostMapping("/logout")

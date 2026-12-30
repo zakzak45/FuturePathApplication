@@ -11,13 +11,16 @@ import java.util.Objects;
 public class AccessControlService {
 
     public void requireAdmin(AuthenticatedUser actor) {
-        if (actor.role() == User.UserRole.ADMIN) {
+        if (actor != null && actor.role() == User.UserRole.ADMIN) {
             return;
         }
         throw new AccountAccessException("Only FuturePath staff can access all student documents.");
     }
 
     public void requireStudentOwnerOrAdmin(Long studentId, AuthenticatedUser actor) {
+        if (actor == null) {
+            throw new AccountAccessException("Sign in to access this student profile.");
+        }
         if (actor.role() == User.UserRole.ADMIN
                 || (actor.role() == User.UserRole.STUDENT && Objects.equals(actor.studentId(), studentId))) {
             return;
@@ -26,7 +29,7 @@ public class AccessControlService {
     }
 
     public void requireStudentOwner(Long studentId, AuthenticatedUser actor) {
-        if (actor.role() == User.UserRole.STUDENT && Objects.equals(actor.studentId(), studentId)) {
+        if (actor != null && actor.role() == User.UserRole.STUDENT && Objects.equals(actor.studentId(), studentId)) {
             return;
         }
         throw new AccountAccessException("You can only upload documents to your own student profile.");

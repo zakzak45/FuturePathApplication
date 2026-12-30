@@ -28,10 +28,6 @@ import {
 import { saveBlobAsFile } from '../utils/downloadFile';
 import { clearSession, getStoredUser, hasValidSession } from '../utils/auth';
 import usePageMeta from '../utils/usePageMeta';
-import {
-  publicTvetAdmissions2027,
-  universityAdmissions2027,
-} from '../data/admissionsCalendar2027';
 
 const serviceOptions = [
   { value: 'UNIVERSITY_APPLICATION', label: 'University application', fee: 50 },
@@ -157,23 +153,43 @@ const acronymFor = (name) => name
   .join('')
   .toLowerCase();
 
-const allInstitutions = [
-  ...universityAdmissions2027.map((institution) => ({ ...institution, type: 'UNIVERSITY' })),
-  ...publicTvetAdmissions2027.map((institution) => ({ ...institution, type: 'COLLEGE' })),
-];
-
-const institutionSearchIndex = allInstitutions
-  .map((institution) => ({
-    ...institution,
-    searchText: [
-      institution.name,
-      acronymFor(institution.name),
-      ...(institutionAliases[institution.name] || []),
-    ].join(' ').toLowerCase(),
-  }))
-  .sort((left, right) => left.name.localeCompare(right.name));
+const withSearchText = (institution) => ({
+  ...institution,
+  searchText: [
+    institution.name,
+    institution.code,
+    acronymFor(institution.name),
+    ...(institutionAliases[institution.name] || []),
+  ].filter(Boolean).join(' ').toLowerCase(),
+});
 
 const quickSearches = ['Wits', 'UCT', 'UP', 'UJ', 'UNISA', 'TUT', 'DUT', 'CPUT'];
+
+const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+export const formatApplicationDate = (value, time) => {
+  if (!value) return 'Not set';
+  const [year, month, day] = String(value).split('-').map(Number);
+  if (!year || !month || !day) return value;
+  const base = `${day} ${monthNames[month - 1]} ${year}`;
+  return time ? `${base}, ${String(time).slice(0, 5)}` : base;
+};
+
+export const availabilityLabel = {
+  OPEN: 'Applications open',
+  DUE_TODAY: 'Due today',
+  NOT_YET_OPEN: 'Upcoming',
+  CLOSED: 'Closed',
+  UNKNOWN: 'Dates not confirmed',
+};
+
+export const availabilityStyle = {
+  OPEN: 'border-emerald-400/30 bg-emerald-400/10 text-emerald-200',
+  DUE_TODAY: 'border-amber-400/40 bg-amber-400/10 text-amber-200',
+  NOT_YET_OPEN: 'border-violet-400/30 bg-violet-400/10 text-violet-200',
+  CLOSED: 'border-gray-500/30 bg-gray-500/10 text-gray-300',
+  UNKNOWN: 'border-gray-500/30 bg-gray-500/10 text-gray-300',
+};
 
 const StudentDashboard = () => {
   const navigate = useNavigate();
@@ -184,6 +200,8 @@ const StudentDashboard = () => {
   const [requests, setRequests] = useState([]);
   const [documents, setDocuments] = useState([]);
   const [institutions, setInstitutions] = useState([]);
+  const [availableInstitutions, setAvailableInstitutions] = useState([]);
+  const [upcomingInstitutions, setUpcomingInstitutions] = useState([]);
   const [bursaries, setBursaries] = useState([]);
   const [exploreSearch, setExploreSearch] = useState('');
   const [requestForm, setRequestForm] = useState(emptyRequest);
@@ -212,13 +230,30 @@ const StudentDashboard = () => {
     [institutions, institutionType],
   );
   const exploreQuery = exploreSearch.trim().toLowerCase();
-  const filteredExploreRows = useMemo(() => {
+  const availableRanked = useMemo(
+    () => availableInstitutions.map(withSearchText),
+    [availableInstitutions],
+  );
+  const upcomingRanked = useMemo(
+    () => upcomingInstitutions.map(withSearchText),
+    [upcomingInstitutions],
+  );
+  const filterByTerms = (rows) => {
     const terms = exploreQuery.split(/\s+/).filter(Boolean);
-    if (terms.length === 0) return [];
-    return institutionSearchIndex.filter((institution) => (
-      terms.every((term) => institution.searchText.includes(term))
-    ));
-  }, [exploreQuery]);
+    if (terms.length === 0) return rows;
+    return rows.filter((institution) => terms.every((term) => institution.searchText.includes(term)));
+  };
+  const filteredAvailable = useMemo(
+    () => filterByTerms(availableRanked),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [exploreQuery, availableRanked],
+  );
+  const filteredUpcoming = useMemo(
+    () => filterByTerms(upcomingRanked),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [exploreQuery, upcomingRanked],
+  );
+  const filteredExploreRows = [...filteredAvailable, ...filteredUpcoming];
   const profileReady = Boolean(
     profile?.firstName?.trim()
       && profile?.lastName?.trim()
@@ -258,17 +293,22 @@ const StudentDashboard = () => {
     let active = true;
     const loadPortal = async () => {
       try {
-        const [profileResponse, requestResponse, institutionResponse, bursaryResponse] = await Promise.all([
+        const [profileResponse, requestResponse, institutionResponse, bursaryResponse,
+          availableResponse, upcomingResponse] = await Promise.all([
           studentAPI.getById(user.studentId),
           applicationRequestAPI.getByStudentId(user.studentId),
           institutionAPI.getAll(),
           bursaryAPI.getAll(),
+          institutionAPI.getAvailable(user.studentId).catch(() => ({ data: [] })),
+          institutionAPI.getUpcoming(user.studentId).catch(() => ({ data: [] })),
         ]);
         if (!active) return;
         setProfile(profileResponse.data);
         setRequests(requestResponse.data);
         setInstitutions(institutionResponse.data);
         setBursaries(bursaryResponse.data);
+        setAvailableInstitutions(availableResponse.data || []);
+        setUpcomingInstitutions(upcomingResponse.data || []);
         const documentResponse = await studentDocumentAPI.getByStudentId(user.studentId);
         if (active) setDocuments(documentResponse.data);
       } catch (loadError) {
@@ -552,7 +592,7 @@ const StudentDashboard = () => {
             <div className="grid grid-cols-3 gap-3">
               <StatCard value={requests.length} label="Requests" />
               <StatCard value={documents.length} label="Documents" />
-              <StatCard value={institutionSearchIndex.length} label="Institutions" />
+              <StatCard value={availableInstitutions.length + upcomingInstitutions.length} label="Open / upcoming" />
             </div>
           </div>
         </section>
@@ -568,27 +608,27 @@ const StudentDashboard = () => {
                   </span>
                   <div>
                     <p className="text-xs font-semibold uppercase tracking-[0.2em] text-violet-300">Step 1 · Find where to study</p>
-                    <h2 className="mt-1 text-2xl font-bold text-white">Search universities &amp; colleges</h2>
+                    <h2 className="mt-1 text-2xl font-bold text-white">Universities open for applications</h2>
                     <p className="mt-1 max-w-xl text-sm leading-6 text-gray-400">
-                      Type a name or short name like “Wits”, “UCT” or “DUT”. We search every university and TVET college at once and show the 2027 application dates and website.
+                      These universities have open application windows right now, ranked by deadline. Courses you do not qualify for are hidden using your latest subject marks.
                     </p>
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-2 text-[11px] text-gray-400">
-                  <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5">{universityAdmissions2027.length} universities</span>
-                  <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5">{publicTvetAdmissions2027.length} TVET colleges</span>
+                  <span className="rounded-full border border-emerald-400/20 bg-emerald-400/10 px-3 py-1.5 text-emerald-200">{availableInstitutions.length} open now</span>
+                  <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5">{upcomingInstitutions.length} opening soon</span>
                 </div>
               </div>
 
               <div className="relative mt-6">
-                <label htmlFor="exploreSearch" className="sr-only">Search universities and TVET colleges</label>
+                <label htmlFor="exploreSearch" className="sr-only">Search universities</label>
                 <Search size={20} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-violet-300" aria-hidden="true" />
                 <input
                   id="exploreSearch"
                   type="search"
                   value={exploreSearch}
                   onChange={(event) => setExploreSearch(event.target.value)}
-                  placeholder="Search a university or college by name…"
+                  placeholder="Search a university by name…"
                   autoComplete="off"
                   className="w-full rounded-2xl border border-white/10 bg-black/30 py-4 pl-12 pr-12 text-base text-white placeholder-gray-500 shadow-inner outline-none transition focus:border-violet-400/60 focus:ring-2 focus:ring-violet-500/20"
                 />
@@ -604,7 +644,7 @@ const StudentDashboard = () => {
                 )}
               </div>
 
-              {exploreQuery === '' ? (
+              {exploreQuery === '' && (
                 <div className="mt-4 flex flex-wrap items-center gap-2">
                   <span className="text-xs text-gray-500">Try:</span>
                   {quickSearches.map((term) => (
@@ -618,41 +658,61 @@ const StudentDashboard = () => {
                     </button>
                   ))}
                 </div>
-              ) : (
-                <div className="mt-5 rounded-2xl border border-white/10 bg-black/20 p-4 sm:p-5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-sm text-gray-300" role="status">
-                      {filteredExploreRows.length === 0 ? (
-                        <>No matches for “{exploreSearch.trim()}”</>
-                      ) : (
-                        <>
-                          <span className="font-semibold text-white">{filteredExploreRows.length}</span>{' '}
-                          {filteredExploreRows.length === 1 ? 'result' : 'results'} for “{exploreSearch.trim()}”
-                        </>
-                      )}
-                    </p>
-                    <p className="text-xs text-gray-500">Searches universities and TVET colleges</p>
-                  </div>
+              )}
 
+              {exploreQuery !== '' && (
+                <p className="mt-4 text-sm text-gray-300" role="status">
                   {filteredExploreRows.length === 0 ? (
-                    <div className="mt-4 rounded-2xl border border-dashed border-white/10 px-6 py-10 text-center">
-                      <p className="text-sm text-gray-300">Check the spelling or try a shorter name.</p>
-                      <button type="button" onClick={() => setExploreSearch('')} className="mt-3 text-xs font-semibold text-violet-300 hover:text-violet-200">
-                        Clear search
-                      </button>
-                    </div>
+                    <>No matches for “{exploreSearch.trim()}”</>
                   ) : (
-                    <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                      {filteredExploreRows.map((institution) => (
-                        <InstitutionCard key={institution.name} institution={institution} />
-                      ))}
+                    <>
+                      <span className="font-semibold text-white">{filteredExploreRows.length}</span>{' '}
+                      {filteredExploreRows.length === 1 ? 'result' : 'results'} for “{exploreSearch.trim()}”
+                    </>
+                  )}
+                </p>
+              )}
+
+              {filteredExploreRows.length === 0 ? (
+                <div className="mt-4 rounded-2xl border border-dashed border-white/10 px-6 py-10 text-center">
+                  <p className="text-sm text-gray-300">
+                    {exploreQuery === ''
+                      ? 'No universities currently have confirmed open or upcoming application dates.'
+                      : 'Check the spelling or try a shorter name.'}
+                  </p>
+                  {exploreQuery !== '' && (
+                    <button type="button" onClick={() => setExploreSearch('')} className="mt-3 text-xs font-semibold text-violet-300 hover:text-violet-200">
+                      Clear search
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="mt-4 space-y-7">
+                  {filteredAvailable.length > 0 && (
+                    <div>
+                      <h3 className="text-sm font-semibold uppercase tracking-wide text-emerald-200">Applications open now</h3>
+                      <div className="mt-3 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                        {filteredAvailable.map((institution) => (
+                          <InstitutionCard key={`open-${institution.id}`} institution={institution} />
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {filteredUpcoming.length > 0 && (
+                    <div>
+                      <h3 className="text-sm font-semibold uppercase tracking-wide text-violet-200">Opening soon</h3>
+                      <div className="mt-3 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                        {filteredUpcoming.map((institution) => (
+                          <InstitutionCard key={`upcoming-${institution.id}`} institution={institution} />
+                        ))}
+                      </div>
                     </div>
                   )}
                 </div>
               )}
 
               <p className="mt-5 text-xs leading-5 text-gray-500">
-                Dates are general 2027 intake windows. Some programmes close earlier or accept late applications. Always check the official website for course-specific dates.
+                Application dates are maintained by the FuturePath team in South African time. Closed or unconfirmed windows are not shown. Always check the official university link for course-specific dates.
               </p>
             </div>
           </div>
@@ -1047,53 +1107,73 @@ const ProfileField = ({ label, value }) => (
 );
 
 const InstitutionCard = ({ institution }) => {
-  const isCollege = institution.type === 'COLLEGE';
+  const status = institution.status || 'UNKNOWN';
+  const courses = (institution.courses || []).filter((course) => course.status !== 'CLOSED');
+  const applyUrl = institution.applicationUrl;
   return (
     <article className="group flex flex-col rounded-2xl border border-white/10 bg-white/[0.03] p-5 transition duration-200 hover:-translate-y-1 hover:bg-white/[0.06] hover:shadow-xl hover:shadow-black/20">
       <div className="flex items-start gap-3">
-        <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-sm font-bold ${
-          isCollege
-            ? 'bg-gradient-to-br from-emerald-500/30 to-teal-500/10 text-emerald-200 ring-1 ring-emerald-400/20'
-            : 'bg-gradient-to-br from-violet-500/30 to-indigo-500/10 text-violet-200 ring-1 ring-violet-400/20'
-        }`}>
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-500/30 to-indigo-500/10 text-sm font-bold text-violet-200 ring-1 ring-violet-400/20">
           {initialsFor(institution.name)}
         </span>
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <h3 className="text-sm font-semibold leading-5 text-white">{institution.name}</h3>
           <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-gray-500">
-            {isCollege ? 'TVET college' : 'University'}
+            University{institution.academicYear ? ` · ${institution.academicYear} intake` : ''}
           </p>
         </div>
       </div>
 
-      <dl className="mt-4 grid grid-cols-2 gap-2">
+      <span className={`mt-3 inline-flex w-fit items-center rounded-full border px-2.5 py-1 text-[11px] font-semibold ${availabilityStyle[status] || availabilityStyle.UNKNOWN}`}>
+        {availabilityLabel[status] || status}
+      </span>
+
+      <dl className="mt-3 grid grid-cols-2 gap-2">
         <div className="rounded-xl border border-white/5 bg-black/20 p-3">
           <dt className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-gray-500">
             <CalendarDays size={12} aria-hidden="true" /> Opens
           </dt>
-          <dd className="mt-1.5 text-xs leading-5 text-gray-200">{institution.opens}</dd>
+          <dd className="mt-1.5 text-xs leading-5 text-gray-200">{formatApplicationDate(institution.applicationOpeningDate)}</dd>
         </div>
         <div className="rounded-xl border border-white/5 bg-black/20 p-3">
           <dt className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-gray-500">
             <CalendarDays size={12} aria-hidden="true" /> Closes
           </dt>
-          <dd className="mt-1.5 text-xs leading-5 text-gray-200">{institution.closes}</dd>
+          <dd className="mt-1.5 text-xs leading-5 text-gray-200">
+            {formatApplicationDate(institution.applicationClosingDate, institution.applicationClosingTime)}
+          </dd>
         </div>
       </dl>
 
-      <a
-        href={institution.website}
-        target="_blank"
-        rel="noreferrer"
-        className={`mt-4 inline-flex items-center justify-between rounded-xl border border-white/10 px-3 py-2.5 text-xs font-semibold transition ${
-          isCollege
-            ? 'text-emerald-200 group-hover:border-emerald-400/40 group-hover:bg-emerald-400/10'
-            : 'text-violet-200 group-hover:border-violet-400/40 group-hover:bg-violet-400/10'
-        }`}
-      >
-        Visit official website
-        <ArrowUpRight size={14} aria-hidden="true" />
-      </a>
+      {courses.length > 0 && (
+        <ul className="mt-3 space-y-1.5 text-xs text-gray-300">
+          {courses.slice(0, 3).map((course) => (
+            <li key={course.id} className="flex items-start justify-between gap-2 rounded-lg bg-black/15 px-2.5 py-2">
+              <span className="leading-5">{course.name}</span>
+              <span className="shrink-0 text-[11px] text-gray-400">
+                {course.minimumAps != null ? `APS ${course.minimumAps}` : 'Check requirements'}
+              </span>
+            </li>
+          ))}
+          {courses.length > 3 && (
+            <li className="text-[11px] text-gray-500">+{courses.length - 3} more course{courses.length - 3 === 1 ? '' : 's'}</li>
+          )}
+        </ul>
+      )}
+
+      {applyUrl ? (
+        <a
+          href={applyUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="mt-4 inline-flex items-center justify-between rounded-xl border border-white/10 px-3 py-2.5 text-xs font-semibold text-violet-200 transition group-hover:border-violet-400/40 group-hover:bg-violet-400/10"
+        >
+          Apply on official page
+          <ArrowUpRight size={14} aria-hidden="true" />
+        </a>
+      ) : (
+        <p className="mt-4 text-xs text-gray-500">Official application link is not set yet.</p>
+      )}
     </article>
   );
 };

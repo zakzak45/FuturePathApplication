@@ -99,6 +99,7 @@ public class DataInitializer implements CommandLineRunner {
         admin.setName("FuturePath Administrator");
         admin.setRole(User.UserRole.ADMIN);
         admin.setIsActive(true);
+        admin.setEmailVerified(true);
         admin.setTwoFactorEnabled(false);
 
         userRepository.save(admin);

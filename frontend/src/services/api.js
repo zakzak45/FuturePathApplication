@@ -33,7 +33,9 @@ api.interceptors.response.use(undefined, (error) => {
     || url.includes('/auth/admin/login')
     || url.includes('/auth/register')
     || url.includes('/auth/forgot-password')
-    || url.includes('/auth/reset-password');
+    || url.includes('/auth/reset-password')
+    || url.includes('/auth/verify-email')
+    || url.includes('/auth/resend-verification');
   if (error.response?.status === 401 && !isAuthAttempt && sessionStorage.getItem('authToken')) {
     clearSession();
     if (!window.location.pathname.startsWith('/login')) {
@@ -53,9 +55,9 @@ export const authAPI = {
   adminLogin: (credentials) => api.post('/auth/admin/login', credentials),
   register: (profile) => api.post('/auth/register', profile),
   forgotPassword: (email) => api.post('/auth/forgot-password', { email }),
-  forgotPasswordSms: (phoneNumber) => api.post('/auth/forgot-password/sms', { phoneNumber }),
   resetPassword: (token, newPassword) => api.post('/auth/reset-password', { token, newPassword }),
-  resetPasswordSms: (phoneNumber, code, newPassword) => api.post('/auth/reset-password/sms', { phoneNumber, code, newPassword }),
+  verifyEmail: (token) => api.post('/auth/verify-email', { token }),
+  resendVerification: (email) => api.post('/auth/resend-verification', { email }),
   logout: () => api.post('/auth/logout'),
   twoFactorStatus: () => api.get('/auth/2fa/status'),
   setupTwoFactor: () => api.post('/auth/2fa/setup'),
@@ -92,6 +94,12 @@ export const applicationRequestAPI = {
 export const institutionAPI = {
   getAll: () => api.get('/institutions'),
   getByType: (type) => api.get(`/institutions/type/${type}`),
+  getAvailable: (studentId) => api.get('/institutions/available', {
+    params: studentId ? { studentId } : {},
+  }),
+  getUpcoming: (studentId) => api.get('/institutions/upcoming', {
+    params: studentId ? { studentId } : {},
+  }),
   create: (data) => api.post('/institutions', data),
   update: (id, data) => api.put(`/institutions/${id}`, data),
 };

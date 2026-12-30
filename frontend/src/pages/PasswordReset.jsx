@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, GraduationCap, KeyRound, Mail, Smartphone } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, GraduationCap, KeyRound, Mail } from 'lucide-react';
 import { authAPI } from '../services/api';
 import { getAuthErrorMessage } from '../utils/authError';
 import usePageMeta from '../utils/usePageMeta';
@@ -20,36 +20,21 @@ const PasswordReset = () => {
   const isReset = location.pathname === '/reset-password';
   usePageMeta(
     isReset ? 'Reset password | FuturePath Applications' : 'Forgot password | FuturePath Applications',
-    'Reset your FuturePath password with an email link or SMS code.',
+    'Reset your FuturePath password with an email link.',
     { noindex: true },
   );
 
-  const [method, setMethod] = useState('email');
   const [email, setEmail] = useState('');
-  const [phoneNumber, setPhoneNumber] = useState('');
-  const [smsSent, setSmsSent] = useState(false);
-  const [code, setCode] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const clearFeedback = () => {
-    setError('');
-    setMessage('');
-  };
-
-  const chooseMethod = (nextMethod) => {
-    setMethod(nextMethod);
-    setSmsSent(false);
-    setCode('');
-    clearFeedback();
-  };
-
   const handleForgotSubmit = async (event) => {
     event.preventDefault();
-    clearFeedback();
+    setError('');
+    setMessage('');
     setLoading(true);
     try {
       const { data } = await authAPI.forgotPassword(email.trim());
@@ -61,51 +46,10 @@ const PasswordReset = () => {
     }
   };
 
-  const handleSmsSend = async (event) => {
-    event.preventDefault();
-    clearFeedback();
-    setLoading(true);
-    try {
-      const { data } = await authAPI.forgotPasswordSms(phoneNumber.trim());
-      setMessage(data?.message || 'We sent a 6-digit reset code to that cellphone number.');
-      setSmsSent(true);
-    } catch (requestError) {
-      setError(getAuthErrorMessage(requestError, 'reset'));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleSmsReset = async (event) => {
-    event.preventDefault();
-    clearFeedback();
-    const validationError = validateNewPassword(newPassword, confirmPassword);
-    if (validationError) {
-      setError(validationError);
-      return;
-    }
-    if (!code.trim()) {
-      setError('Enter the 6-digit code from the SMS.');
-      return;
-    }
-    setLoading(true);
-    try {
-      const { data } = await authAPI.resetPasswordSms(phoneNumber.trim(), code.trim(), newPassword);
-      setMessage(data?.message || 'Your password has been reset. You can now sign in.');
-      setCode('');
-      setNewPassword('');
-      setConfirmPassword('');
-      setTimeout(() => navigate('/login', { replace: true }), 1800);
-    } catch (requestError) {
-      setError(getAuthErrorMessage(requestError, 'reset'));
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const handleResetSubmit = async (event) => {
     event.preventDefault();
-    clearFeedback();
+    setError('');
+    setMessage('');
     const validationError = validateNewPassword(newPassword, confirmPassword);
     if (validationError) {
       setError(validationError);
@@ -124,40 +68,6 @@ const PasswordReset = () => {
       setLoading(false);
     }
   };
-
-  const renderNewPasswordFields = () => (
-    <>
-      <div>
-        <label htmlFor="newPassword" className="mb-1.5 block text-sm font-medium text-gray-200">New password</label>
-        <input
-          id="newPassword"
-          name="newPassword"
-          type="password"
-          autoComplete="new-password"
-          value={newPassword}
-          onChange={(event) => { setNewPassword(event.target.value); setError(''); }}
-          className="input-field"
-          minLength={8}
-          required
-        />
-        <p className="mt-1.5 text-xs text-gray-500">{passwordMessage}</p>
-      </div>
-      <div>
-        <label htmlFor="confirmPassword" className="mb-1.5 block text-sm font-medium text-gray-200">Confirm new password</label>
-        <input
-          id="confirmPassword"
-          name="confirmPassword"
-          type="password"
-          autoComplete="new-password"
-          value={confirmPassword}
-          onChange={(event) => { setConfirmPassword(event.target.value); setError(''); }}
-          className="input-field"
-          minLength={8}
-          required
-        />
-      </div>
-    </>
-  );
 
   return (
     <main id="main-content" className="relative flex min-h-screen items-center justify-center overflow-hidden bg-dark-bg px-4 py-10 sm:px-6">
@@ -179,7 +89,7 @@ const PasswordReset = () => {
             <p className="mt-2 text-sm text-gray-400">
               {isReset
                 ? 'Enter a new password for your FuturePath account.'
-                : 'Reset your password with an email link or a code sent by SMS.'}
+                : 'Enter your email address and we will send you a secure reset link.'}
             </p>
           </div>
 
@@ -196,29 +106,6 @@ const PasswordReset = () => {
           )}
 
           {!isReset && (
-            <div className="mb-5 grid grid-cols-2 gap-2 rounded-lg bg-gray-900 p-1" role="tablist" aria-label="Reset method">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={method === 'email'}
-                onClick={() => chooseMethod('email')}
-                className={`flex items-center justify-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition ${method === 'email' ? 'bg-primary-blue text-white' : 'text-gray-400 hover:text-white'}`}
-              >
-                <Mail size={16} aria-hidden="true" /> Email link
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={method === 'sms'}
-                onClick={() => chooseMethod('sms')}
-                className={`flex items-center justify-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition ${method === 'sms' ? 'bg-primary-blue text-white' : 'text-gray-400 hover:text-white'}`}
-              >
-                <Smartphone size={16} aria-hidden="true" /> SMS code
-              </button>
-            </div>
-          )}
-
-          {!isReset && method === 'email' && (
             <form onSubmit={handleForgotSubmit} className="space-y-4">
               <div>
                 <label htmlFor="resetEmail" className="mb-1.5 block text-sm font-medium text-gray-200">Email address</label>
@@ -240,66 +127,6 @@ const PasswordReset = () => {
             </form>
           )}
 
-          {!isReset && method === 'sms' && !smsSent && (
-            <form onSubmit={handleSmsSend} className="space-y-4">
-              <div>
-                <label htmlFor="resetPhone" className="mb-1.5 block text-sm font-medium text-gray-200">Cellphone number</label>
-                <input
-                  id="resetPhone"
-                  name="phoneNumber"
-                  type="tel"
-                  autoComplete="tel"
-                  value={phoneNumber}
-                  onChange={(event) => { setPhoneNumber(event.target.value); setError(''); }}
-                  className="input-field"
-                  placeholder="082 123 4567"
-                  required
-                />
-                <p className="mt-1.5 text-xs text-gray-500">Use the cellphone number on your student profile.</p>
-              </div>
-              <button type="submit" disabled={loading} className="btn-primary flex w-full items-center justify-center gap-2 disabled:cursor-not-allowed disabled:opacity-60">
-                <Smartphone size={18} aria-hidden="true" />
-                {loading ? 'Sending…' : 'Send SMS code'}
-              </button>
-            </form>
-          )}
-
-          {!isReset && method === 'sms' && smsSent && (
-            <form onSubmit={handleSmsReset} className="space-y-4">
-              <div>
-                <label htmlFor="smsCode" className="mb-1.5 block text-sm font-medium text-gray-200">6-digit SMS code</label>
-                <input
-                  id="smsCode"
-                  name="code"
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  value={code}
-                  onChange={(event) => { setCode(event.target.value.replace(/\D/g, '').slice(0, 6)); setError(''); }}
-                  className="input-field tracking-[0.3em]"
-                  placeholder="123456"
-                  maxLength={6}
-                  required
-                />
-                <p className="mt-1.5 text-xs text-gray-500">
-                  The code was sent to {phoneNumber.trim()}. It expires in 10 minutes.
-                </p>
-              </div>
-              {renderNewPasswordFields()}
-              <button type="submit" disabled={loading} className="btn-primary flex w-full items-center justify-center gap-2 disabled:cursor-not-allowed disabled:opacity-60">
-                <KeyRound size={18} aria-hidden="true" />
-                {loading ? 'Saving…' : 'Reset password'}
-              </button>
-              <button
-                type="button"
-                onClick={() => { setSmsSent(false); setCode(''); setNewPassword(''); setConfirmPassword(''); clearFeedback(); }}
-                className="w-full text-center text-sm font-medium text-gray-400 hover:text-white"
-              >
-                Send a new code
-              </button>
-            </form>
-          )}
-
           {isReset && !token && (
             <div className="rounded-lg border border-amber-500/40 bg-amber-950/30 px-4 py-3 text-sm text-amber-200">
               This page needs a reset link. <Link to="/forgot-password" className="font-medium underline">Request a new link</Link>.
@@ -308,7 +135,35 @@ const PasswordReset = () => {
 
           {isReset && token && (
             <form onSubmit={handleResetSubmit} className="space-y-4">
-              {renderNewPasswordFields()}
+              <div>
+                <label htmlFor="newPassword" className="mb-1.5 block text-sm font-medium text-gray-200">New password</label>
+                <input
+                  id="newPassword"
+                  name="newPassword"
+                  type="password"
+                  autoComplete="new-password"
+                  value={newPassword}
+                  onChange={(event) => { setNewPassword(event.target.value); setError(''); }}
+                  className="input-field"
+                  minLength={8}
+                  required
+                />
+                <p className="mt-1.5 text-xs text-gray-500">{passwordMessage}</p>
+              </div>
+              <div>
+                <label htmlFor="confirmPassword" className="mb-1.5 block text-sm font-medium text-gray-200">Confirm new password</label>
+                <input
+                  id="confirmPassword"
+                  name="confirmPassword"
+                  type="password"
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(event) => { setConfirmPassword(event.target.value); setError(''); }}
+                  className="input-field"
+                  minLength={8}
+                  required
+                />
+              </div>
               <button type="submit" disabled={loading} className="btn-primary flex w-full items-center justify-center gap-2 disabled:cursor-not-allowed disabled:opacity-60">
                 <KeyRound size={18} aria-hidden="true" />
                 {loading ? 'Saving…' : 'Reset password'}

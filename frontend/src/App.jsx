@@ -7,6 +7,7 @@ import { openCookiePreferences } from './utils/cookieConsent';
 const MarketingHome = lazy(() => import('./pages/MarketingHome'));
 const Login = lazy(() => import('./pages/Login'));
 const PasswordReset = lazy(() => import('./pages/PasswordReset'));
+const VerifyEmail = lazy(() => import('./pages/VerifyEmail'));
 const PaymentSuccess = lazy(() => import('./pages/PaymentSuccess'));
 const StudentDashboard = lazy(() => import('./pages/StudentDashboard'));
 const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
@@ -46,6 +47,7 @@ function App() {
             <Route path="/register" element={<Login />} />
             <Route path="/forgot-password" element={<PasswordReset />} />
             <Route path="/reset-password" element={<PasswordReset />} />
+            <Route path="/verify-email" element={<VerifyEmail />} />
             <Route path="/student" element={<PaymentSuccess />} />
             <Route path="/privacy" element={<><Navbar /><PrivacyPolicy /><Footer /></>} />
             <Route path="/cookies" element={<><Navbar /><CookiePolicy /><Footer /></>} />

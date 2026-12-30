@@ -11,7 +11,6 @@ import org.springframework.stereotype.Service;
 public class NotificationService {
 
     private final EmailService emailService;
-    private final SmsService smsService;
 
     public void notifyApplicationStatusChanged(ApplicationRequest request) {
         if (request == null || request.getStudent() == null) return;
@@ -29,13 +28,6 @@ public class NotificationService {
             emailService.sendApplicationUpdateEmail(request.getStudent().getEmail(), subject, body);
         } catch (Exception exception) {
             log.error("Failed to send status email: {}", exception.getMessage());
-        }
-
-        String smsBody = "FuturePath: application " + request.getReferenceNumber() + " is now " + status + ".";
-        try {
-            smsService.sendSms(request.getStudent().getPhoneNumber(), smsBody);
-        } catch (Exception exception) {
-            log.error("Failed to send status SMS: {}", exception.getMessage());
         }
     }
 }

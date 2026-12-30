@@ -47,6 +47,19 @@ public class InstitutionCourse {
     @Column(name = "requirements_source_checked_at")
     private Instant requirementsSourceCheckedAt;
 
+    // Optional course-level overrides. Null values inherit the institution window.
+    @Column(name = "application_url", length = 1000)
+    private String applicationUrl;
+
+    @Column(name = "application_opening_date")
+    private java.time.LocalDate applicationOpeningDate;
+
+    @Column(name = "application_closing_date")
+    private java.time.LocalDate applicationClosingDate;
+
+    @Column(name = "application_closing_time")
+    private java.time.LocalTime applicationClosingTime;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "institution_id", nullable = false)
     private Institution institution;

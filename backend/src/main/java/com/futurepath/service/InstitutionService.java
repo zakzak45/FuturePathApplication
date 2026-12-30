@@ -80,10 +80,38 @@ public class InstitutionService {
         institution.setApsSubjectsToCount(dto.getApsSubjectsToCount());
         institution.setLifeOrientationCounts(dto.getLifeOrientationCounts());
         institution.setApsMarkBands(newBands);
+        validateApplicationWindow(dto.getApplicationOpeningDate(), dto.getApplicationClosingDate());
+        boolean applicationDatesChanged = isNew
+                || !Objects.equals(institution.getApplicationOpeningDate(), dto.getApplicationOpeningDate())
+                || !Objects.equals(institution.getApplicationClosingDate(), dto.getApplicationClosingDate())
+                || !Objects.equals(institution.getApplicationClosingTime(), dto.getApplicationClosingTime())
+                || !Objects.equals(institution.getApplicationUrl(), dto.getApplicationUrl())
+                || !Objects.equals(institution.getAcademicYear(), dto.getAcademicYear());
+        institution.setApplicationOpeningDate(dto.getApplicationOpeningDate());
+        institution.setApplicationClosingDate(dto.getApplicationClosingDate());
+        institution.setApplicationClosingTime(dto.getApplicationClosingTime());
+        institution.setApplicationUrl(trimToNull(dto.getApplicationUrl()));
+        institution.setAcademicYear(dto.getAcademicYear());
+        if (applicationDatesChanged) {
+            institution.setApplicationDatesUpdatedAt(java.time.Instant.now());
+        }
         return convertToDTO(institutionRepository.save(institution));
     }
 
+    private void validateApplicationWindow(java.time.LocalDate opening, java.time.LocalDate closing) {
+        if (opening != null && closing != null && closing.isBefore(opening)) {
+            throw new IllegalArgumentException("The application closing date cannot be before the opening date");
+        }
+    }
+
+    private String trimToNull(String value) {
+        if (value == null) return null;
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
     private void validateApsRules(InstitutionDTO dto) {
+        // Existing APS rule validation remains unchanged.
         List<ApsMarkBand> bands = dto.getApsMarkBands() == null
                 ? List.of()
                 : dto.getApsMarkBands().stream()
@@ -130,6 +158,12 @@ public class InstitutionService {
         dto.setApsSubjectsToCount(institution.getApsSubjectsToCount());
         dto.setLifeOrientationCounts(institution.getLifeOrientationCounts());
         dto.setApsMarkBands(institution.getApsMarkBands());
+        dto.setApplicationUrl(institution.getApplicationUrl());
+        dto.setApplicationOpeningDate(institution.getApplicationOpeningDate());
+        dto.setApplicationClosingDate(institution.getApplicationClosingDate());
+        dto.setApplicationClosingTime(institution.getApplicationClosingTime());
+        dto.setAcademicYear(institution.getAcademicYear());
+        dto.setApplicationDatesUpdatedAt(institution.getApplicationDatesUpdatedAt());
         return dto;
     }
 }

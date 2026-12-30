@@ -7,6 +7,8 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 
 @Data
@@ -26,4 +28,10 @@ public class InstitutionDTO {
     private Integer apsSubjectsToCount;
     private Boolean lifeOrientationCounts;
     private List<ApsMarkBand> apsMarkBands;
+    private String applicationUrl;
+    private LocalDate applicationOpeningDate;
+    private LocalDate applicationClosingDate;
+    private LocalTime applicationClosingTime;
+    private Integer academicYear;
+    private Instant applicationDatesUpdatedAt;
 }

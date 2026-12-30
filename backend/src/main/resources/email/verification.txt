@@ -1,0 +1,12 @@
+Hello {{name}},
+
+Thank you for creating a FuturePath student account. Confirm your email address to activate your account and sign in.
+
+Open this link to verify your email:
+{{actionUrl}}
+
+This link can be used once and expires after the configured period. If it expires, request a new verification email from the sign-in page.
+
+If you did not create a FuturePath account, you can ignore this email.
+
+FuturePath Applications

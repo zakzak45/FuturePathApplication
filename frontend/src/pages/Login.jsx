@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, GraduationCap, LogIn, UserPlus } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, GraduationCap, LogIn, Mail, RefreshCw, UserPlus } from 'lucide-react';
 import { authAPI } from '../services/api';
 import { getAuthErrorMessage } from '../utils/authError';
 import { validateRegistration } from '../utils/validation';
@@ -39,6 +39,10 @@ const Login = () => {
   const [requiresTwoFactor, setRequiresTwoFactor] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [pendingVerification, setPendingVerification] = useState(null);
+  const [resendLoading, setResendLoading] = useState(false);
+  const [resendMessage, setResendMessage] = useState('');
+  const [resendError, setResendError] = useState('');
 
   const handleChange = (event) => {
     setFormData((current) => ({ ...current, [event.target.name]: event.target.value }));
@@ -62,6 +66,13 @@ const Login = () => {
         ? await authAPI.login({ email: formData.email, password: formData.password, twoFactorCode: requiresTwoFactor ? twoFactorCode : undefined })
         : await authAPI.register(formData);
       if (!user.accessToken) {
+        // Registration now requires email verification before the account can sign in.
+        if (!isLogin && (user.verificationRequired || user.message)) {
+          setPendingVerification({ email: formData.email.trim(), message: user.message });
+          setResendMessage('');
+          setResendError('');
+          return;
+        }
         throw new Error('Secure sign-in could not be established. Please try again.');
       }
       const { accessToken, ...userProfile } = user;
@@ -76,11 +87,30 @@ const Login = () => {
         || /two-factor authentication code is required/i.test(message))) {
         setRequiresTwoFactor(true);
         setError('Enter the code from your authenticator app to finish signing in.');
+      } else if (isLogin && errorCode === 'EMAIL_NOT_VERIFIED') {
+        setPendingVerification({ email: formData.email.trim(), message });
+        setResendMessage('');
+        setResendError('');
       } else {
         setError(message);
       }
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    if (!pendingVerification?.email) return;
+    setResendLoading(true);
+    setResendError('');
+    setResendMessage('');
+    try {
+      const { data } = await authAPI.resendVerification(pendingVerification.email.trim());
+      setResendMessage(data?.message || 'If an unverified account exists for that email, we sent a new verification link.');
+    } catch (requestError) {
+      setResendError(getAuthErrorMessage(requestError, 'register'));
+    } finally {
+      setResendLoading(false);
     }
   };
 
@@ -100,7 +130,7 @@ const Login = () => {
             <p className="mt-2 text-sm text-gray-400">
               {isLogin
                 ? 'Students and admins use this form. Your account role opens the matching portal.'
-                : 'Your profile details will be available to the FuturePath team when you submit a request.'}
+                : 'We will email you a verification link. Your profile details are used when you submit a request.'}
             </p>
           </div>
 
@@ -110,6 +140,44 @@ const Login = () => {
             </div>
           )}
 
+          {pendingVerification ? (
+            <div className="space-y-4">
+              <div role="status" className="flex items-start gap-3 rounded-lg border border-blue-400/40 bg-blue-950/40 px-4 py-3 text-sm text-blue-100">
+                <Mail size={18} className="mt-0.5 shrink-0 text-blue-300" aria-hidden="true" />
+                <div>
+                  <p className="font-semibold text-white">Check your email to activate your account</p>
+                  <p className="mt-1 leading-6">
+                    {pendingVerification.message || 'We sent a verification link. Open it to activate your account, then sign in.'}
+                  </p>
+                </div>
+              </div>
+              {resendError && (
+                <div role="alert" className="rounded-lg border border-red-500/40 bg-red-950/50 px-4 py-3 text-sm text-red-200">{resendError}</div>
+              )}
+              {resendMessage && (
+                <div role="status" className="flex items-start gap-2 rounded-lg border border-emerald-500/40 bg-emerald-950/40 px-4 py-3 text-sm text-emerald-200">
+                  <CheckCircle2 size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
+                  <span>{resendMessage}</span>
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={handleResendVerification}
+                disabled={resendLoading}
+                className="btn-secondary flex w-full items-center justify-center gap-2 text-sm disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <RefreshCw size={16} aria-hidden="true" />
+                {resendLoading ? 'Sending…' : 'Send a new verification email'}
+              </button>
+              <button
+                type="button"
+                onClick={() => { setPendingVerification(null); setError(''); setResendMessage(''); setResendError(''); }}
+                className="w-full text-center text-sm font-medium text-primary-blue hover:text-blue-300"
+              >
+                Back to sign in
+              </button>
+            </div>
+          ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
             {!isLogin && (
               <>
@@ -234,6 +302,7 @@ const Login = () => {
               {loading ? 'Please wait…' : isLogin ? 'Sign in' : 'Create student account'}
             </button>
           </form>
+          )}
 
           <div className="mt-6 border-t border-gray-800 pt-5 text-center">
             <p className="text-sm text-gray-400">

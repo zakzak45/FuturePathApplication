@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -45,15 +46,22 @@ class AuthServiceTest {
     @Mock
     private AuthSessionRepository authSessionRepository;
 
+    @Mock
+    private com.futurepath.repository.EmailVerificationTokenRepository emailVerificationTokenRepository;
+
+    private FakeEmailService fakeEmailService;
     private SessionTokenService sessionTokenService;
 
     private AuthService authService;
 
     @BeforeEach
     void setUp() {
+        fakeEmailService = new FakeEmailService(new org.springframework.mock.env.MockEnvironment());
         sessionTokenService = new SessionTokenService(authSessionRepository);
+        EmailVerificationService emailVerificationService = new EmailVerificationService(
+                userRepository, emailVerificationTokenRepository, fakeEmailService, 24);
         authService = new AuthService(userRepository, studentRepository, passwordEncoder,
-                sessionTokenService, new TotpService());
+                sessionTokenService, new TotpService(), emailVerificationService);
     }
 
     @Test
@@ -134,18 +142,19 @@ class AuthServiceTest {
     }
 
     @Test
-    void registersStudentsWithHashedPasswordsAndAnAccessToken() {
+    void registersUnverifiedStudentsAndSendsAVerificationEmailWithoutASession() {
         when(passwordEncoder.encode("new-password")).thenReturn(ENCODED_PASSWORD);
-        when(studentRepository.save(any(Student.class))).thenAnswer(invocation -> {
-            Student student = invocation.getArgument(0);
-            student.setId(17L);
-            return student;
-        });
+        when(userRepository.findByEmailIgnoreCase("new@example.com")).thenReturn(Optional.empty());
+        when(studentRepository.existsByEmailIgnoreCase("new@example.com")).thenReturn(false);
+        when(studentRepository.existsByIdNumber("P123456")).thenReturn(false);
+        when(studentRepository.save(any(Student.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(userRepository.save(any(User.class))).thenAnswer(invocation -> {
             User user = invocation.getArgument(0);
             user.setId(23L);
             return user;
         });
+        when(emailVerificationTokenRepository.save(any(com.futurepath.entity.EmailVerificationToken.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
         RegistrationRequestDTO request = new RegistrationRequestDTO();
         request.setFullName("New Student");
         request.setEmail("new@example.com");
@@ -156,10 +165,54 @@ class AuthServiceTest {
 
         AuthResponseDTO response = authService.registerStudent(request);
 
-        assertEquals(17L, response.getStudentId());
-        assertNotNull(response.getAccessToken());
+        assertNotNull(response);
+        assertNull(response.getAccessToken());
+        assertEquals(true, response.isVerificationRequired());
         verify(userRepository).save(org.mockito.ArgumentMatchers.argThat(
-                user -> ENCODED_PASSWORD.equals(user.getPassword())));
+                user -> ENCODED_PASSWORD.equals(user.getPassword())
+                        && Boolean.FALSE.equals(user.getEmailVerified())));
+        verify(emailVerificationTokenRepository).deleteAllByUserId(23L);
+        verify(emailVerificationTokenRepository).save(any(com.futurepath.entity.EmailVerificationToken.class));
+        assertEquals(1, fakeEmailService.sentKinds.size());
+        assertEquals("verification", fakeEmailService.sentKinds.get(0));
+    }
+
+    @Test
+    void doesNotRevealWhetherAnEmailIsAlreadyRegistered() {
+        User existing = user(User.UserRole.STUDENT);
+        existing.setEmail("taken@example.com");
+        existing.setEmailVerified(true);
+        when(userRepository.findByEmailIgnoreCase("taken@example.com")).thenReturn(Optional.of(existing));
+        RegistrationRequestDTO request = new RegistrationRequestDTO();
+        request.setFullName("Existing Student");
+        request.setEmail("taken@example.com");
+        request.setPassword("new-password");
+        request.setIdentityDocumentType("PASSPORT");
+        request.setIdNumber("P123456");
+        request.setPhoneNumber("0821234567");
+
+        AuthResponseDTO response = authService.registerStudent(request);
+
+        assertNull(response.getAccessToken());
+        assertEquals(true, response.isVerificationRequired());
+        verify(userRepository, never()).save(any());
+        verify(emailVerificationTokenRepository, never()).save(any());
+        assertTrue(fakeEmailService.sentKinds.isEmpty());
+    }
+
+    @Test
+    void rejectsLoginForUnverifiedAccountsUntilEmailIsVerified() {
+        User user = user(User.UserRole.STUDENT);
+        user.setEmailVerified(false);
+        when(userRepository.findByEmailIgnoreCase("student@example.com")).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("correct", ENCODED_PASSWORD)).thenReturn(true);
+
+        ApiException exception = assertThrows(
+                ApiException.class,
+                () -> authService.login(request("student@example.com", "correct")));
+
+        assertEquals("EMAIL_NOT_VERIFIED", exception.getCode());
+        verify(userRepository, never()).save(any());
     }
 
     @Test
@@ -200,6 +253,7 @@ class AuthServiceTest {
         user.setName("Test User");
         user.setRole(role);
         user.setIsActive(true);
+        user.setEmailVerified(true);
         return user;
     }
 

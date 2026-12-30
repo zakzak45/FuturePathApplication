@@ -63,6 +63,15 @@ public class InstitutionCourseService {
         course.setRequirementsVerified(false);
         course.setInstitution(institution);
         course.setSubjectRequirements(new ArrayList<>(requirements));
+        if (dto.getApplicationOpeningDate() != null && dto.getApplicationClosingDate() != null
+                && dto.getApplicationClosingDate().isBefore(dto.getApplicationOpeningDate())) {
+            throw new IllegalArgumentException("The course application closing date cannot be before the opening date");
+        }
+        course.setApplicationOpeningDate(dto.getApplicationOpeningDate());
+        course.setApplicationClosingDate(dto.getApplicationClosingDate());
+        course.setApplicationClosingTime(dto.getApplicationClosingTime());
+        course.setApplicationUrl(dto.getApplicationUrl() == null || dto.getApplicationUrl().isBlank()
+                ? null : dto.getApplicationUrl().trim());
         return toDTO(courseRepository.save(course));
     }
 
@@ -88,6 +97,10 @@ public class InstitutionCourseService {
         dto.setRequirementsVerified(course.isRequirementsVerified());
         dto.setRequirementsSourceCheckedAt(course.getRequirementsSourceCheckedAt());
         dto.setSubjectRequirements(course.getSubjectRequirements());
+        dto.setApplicationUrl(course.getApplicationUrl());
+        dto.setApplicationOpeningDate(course.getApplicationOpeningDate());
+        dto.setApplicationClosingDate(course.getApplicationClosingDate());
+        dto.setApplicationClosingTime(course.getApplicationClosingTime());
         return dto;
     }
 }

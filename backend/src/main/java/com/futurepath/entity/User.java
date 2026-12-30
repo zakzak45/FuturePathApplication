@@ -41,6 +41,13 @@ public class User {
     
     @Column(name = "is_active")
     private Boolean isActive = true;
+
+    // Existing accounts are treated as verified; new registrations set this to false explicitly.
+    @Column(name = "email_verified", nullable = false)
+    private Boolean emailVerified = true;
+
+    @Column(name = "email_verified_at")
+    private LocalDateTime emailVerifiedAt;
     
     @Column(name = "created_at")
     private LocalDateTime createdAt;
