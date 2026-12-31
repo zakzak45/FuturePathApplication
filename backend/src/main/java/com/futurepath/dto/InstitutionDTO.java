@@ -34,4 +34,7 @@ public class InstitutionDTO {
     private LocalTime applicationClosingTime;
     private Integer academicYear;
     private Instant applicationDatesUpdatedAt;
+    private boolean applicationDatesVerified;
+    private String applicationDatesSourceUrl;
+    private Instant applicationDatesVerifiedAt;
 }

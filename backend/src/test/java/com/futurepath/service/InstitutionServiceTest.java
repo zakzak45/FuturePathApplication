@@ -26,6 +26,9 @@ class InstitutionServiceTest {
     @Mock
     private InstitutionRepository institutionRepository;
 
+    @Mock
+    private com.futurepath.repository.ApplicationDateSourceRepository applicationDateSourceRepository;
+
     @InjectMocks
     private InstitutionService service;
 

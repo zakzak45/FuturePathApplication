@@ -102,11 +102,4 @@ stripe:
   secret-key: ${STRIPE_SECRET_KEY:}
   webhook-secret: ${STRIPE_WEBHOOK_SECRET:}
 
-# Rate limiting configuration
-resilience4j:
-  ratelimiter:
-    instances:
-      forgotPassword:
-        limitForPeriod: 3
-        limitRefreshPeriod: 15m
-        timeoutDuration: 100ms
+# Public auth endpoints are rate limited per client IP in RateLimitFilter.

@@ -178,17 +178,17 @@ export const formatApplicationDate = (value, time) => {
 export const availabilityLabel = {
   OPEN: 'Applications open',
   DUE_TODAY: 'Due today',
-  NOT_YET_OPEN: 'Upcoming',
+  UPCOMING: 'Upcoming',
   CLOSED: 'Closed',
-  UNKNOWN: 'Dates not confirmed',
+  UNVERIFIED: 'Dates not confirmed',
 };
 
 export const availabilityStyle = {
   OPEN: 'border-emerald-400/30 bg-emerald-400/10 text-emerald-200',
   DUE_TODAY: 'border-amber-400/40 bg-amber-400/10 text-amber-200',
-  NOT_YET_OPEN: 'border-violet-400/30 bg-violet-400/10 text-violet-200',
+  UPCOMING: 'border-violet-400/30 bg-violet-400/10 text-violet-200',
   CLOSED: 'border-gray-500/30 bg-gray-500/10 text-gray-300',
-  UNKNOWN: 'border-gray-500/30 bg-gray-500/10 text-gray-300',
+  UNVERIFIED: 'border-gray-500/30 bg-gray-500/10 text-gray-300',
 };
 
 const StudentDashboard = () => {
@@ -1107,7 +1107,7 @@ const ProfileField = ({ label, value }) => (
 );
 
 const InstitutionCard = ({ institution }) => {
-  const status = institution.status || 'UNKNOWN';
+  const status = institution.status || 'UNVERIFIED';
   const courses = (institution.courses || []).filter((course) => course.status !== 'CLOSED');
   const applyUrl = institution.applicationUrl;
   return (
@@ -1124,7 +1124,7 @@ const InstitutionCard = ({ institution }) => {
         </div>
       </div>
 
-      <span className={`mt-3 inline-flex w-fit items-center rounded-full border px-2.5 py-1 text-[11px] font-semibold ${availabilityStyle[status] || availabilityStyle.UNKNOWN}`}>
+      <span className={`mt-3 inline-flex w-fit items-center rounded-full border px-2.5 py-1 text-[11px] font-semibold ${availabilityStyle[status] || availabilityStyle.UNVERIFIED}`}>
         {availabilityLabel[status] || status}
       </span>
 

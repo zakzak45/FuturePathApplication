@@ -2,6 +2,11 @@ export const CONSENT_STORAGE_KEY = 'futurepath_cookie_consent';
 export const CONSENT_VERSION = '1.0';
 export const OPEN_PREFERENCES_EVENT = 'futurepath:open-cookie-preferences';
 
+// FuturePath sets no cookies and uses no optional tracking storage today.
+// Only strictly necessary sign-in storage is used, so no consent banner is shown.
+// Set this to true only when a non-essential storage category is actually added.
+export const OPTIONAL_STORAGE_IN_USE = false;
+
 export const DEFAULT_PREFERENCES = {
   functional: false,
   analytics: false,

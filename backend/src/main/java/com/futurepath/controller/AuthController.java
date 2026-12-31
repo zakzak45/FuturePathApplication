@@ -13,7 +13,6 @@ import com.futurepath.security.AuthenticatedUser;
 import com.futurepath.service.AuthService;
 import com.futurepath.service.EmailVerificationService;
 import com.futurepath.service.PasswordResetService;
-import io.github.resilience4j.ratelimiter.annotation.RateLimiter;
 import jakarta.validation.Valid;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -45,7 +44,6 @@ public class AuthController {
     }
 
     @PostMapping("/forgot-password")
-    @RateLimiter(name = "forgotPassword")
     public ResponseEntity<Map<String, String>> forgotPassword(
             @Valid @RequestBody ForgotPasswordRequestDTO request) {
         passwordResetService.requestPasswordReset(request.getEmail());

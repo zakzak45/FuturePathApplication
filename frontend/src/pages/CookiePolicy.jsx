@@ -18,8 +18,10 @@ const CookiePolicy = () => {
           <p className="mt-2 text-xs text-gray-500">Last updated: 29 December 2026 · Policy version 1.0</p>
 
           <p className="mt-5 text-sm leading-6 text-gray-300">
-            FuturePath does not set advertising or analytics cookies today. Our site uses browser storage that is
-            needed for sign-in and to remember your privacy choice. Optional categories stay off until you allow them.
+            FuturePath sets no cookies and does not use advertising or analytics storage today. Our site uses
+            browser storage that is needed for sign-in and to remember your privacy choice. Because only essential
+            storage is used, no cookie consent banner is shown. Optional categories stay off and would only be used
+            after you allow them.
           </p>
 
           <section className="mt-8">

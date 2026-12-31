@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import {
   DEFAULT_PREFERENCES,
   OPEN_PREFERENCES_EVENT,
+  OPTIONAL_STORAGE_IN_USE,
   PURPOSE_LABELS,
   getStoredConsent,
   saveConsent,
@@ -11,7 +12,8 @@ import {
 
 const CookieConsent = () => {
   const [consent, setConsent] = useState(() => getStoredConsent());
-  const [showBanner, setShowBanner] = useState(() => !getStoredConsent());
+  // Only show the consent banner when optional storage is actually used.
+  const [showBanner, setShowBanner] = useState(() => OPTIONAL_STORAGE_IN_USE && !getStoredConsent());
   const [showModal, setShowModal] = useState(false);
   const [draft, setDraft] = useState(() => getStoredConsent()?.preferences || DEFAULT_PREFERENCES);
 

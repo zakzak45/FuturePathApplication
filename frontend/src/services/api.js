@@ -120,6 +120,14 @@ export const adminStudentAPI = {
   delete: (id) => api.delete(`/admin/students/${id}`),
 };
 
+export const adminAdmissionsAPI = {
+  getOpportunities: () => api.get('/admin/admissions/opportunities'),
+  getHistory: (institutionId) => api.get('/admin/admissions/history', {
+    params: institutionId ? { institutionId } : {},
+  }),
+  sync: () => api.post('/admin/admissions/sync'),
+};
+
 export const bursaryAPI = {
   getAll: () => api.get('/bursaries'),
   create: (data) => api.post('/bursaries', data),

@@ -44,21 +44,28 @@ class ApplicationAvailabilityServiceTest {
     }
 
     @Test
-    void closedNotYetOpenAndUnknownDatesAreHandledSafely() {
+    void closedUpcomingOpenAndUnverifiedDatesAreHandledSafely() {
         ZonedDateTime now = ZonedDateTime.of(2026, 12, 30, 10, 0, 0, 0, TimeConfig.SOUTH_AFRICA_ZONE);
         assertEquals(ApplicationAvailabilityService.STATUS_CLOSED,
                 ApplicationAvailabilityService.calculateStatus(
                         LocalDate.of(2026, 4, 1), LocalDate.of(2026, 9, 30), null, now));
-        assertEquals(ApplicationAvailabilityService.STATUS_NOT_YET_OPEN,
+        assertEquals(ApplicationAvailabilityService.STATUS_UPCOMING,
                 ApplicationAvailabilityService.calculateStatus(
                         LocalDate.of(2027, 4, 1), LocalDate.of(2027, 9, 30), null, now));
         assertEquals(ApplicationAvailabilityService.STATUS_OPEN,
                 ApplicationAvailabilityService.calculateStatus(
                         LocalDate.of(2026, 4, 1), LocalDate.of(2027, 9, 30), null, now));
-        assertEquals(ApplicationAvailabilityService.STATUS_UNKNOWN,
+        assertEquals(ApplicationAvailabilityService.STATUS_UNVERIFIED,
                 ApplicationAvailabilityService.calculateStatus(null, null, null, now));
-        assertEquals(ApplicationAvailabilityService.STATUS_UNKNOWN,
+        assertEquals(ApplicationAvailabilityService.STATUS_UNVERIFIED,
                 ApplicationAvailabilityService.calculateStatus(LocalDate.of(2026, 1, 1), null, null, now));
+        // A future deadline without a confirmed opening date must never be shown as open.
+        assertEquals(ApplicationAvailabilityService.STATUS_UNVERIFIED,
+                ApplicationAvailabilityService.calculateStatus(null, LocalDate.of(2027, 9, 30), null, now));
+        // Unverified dates are never shown as open, even when the window looks open.
+        assertEquals(ApplicationAvailabilityService.STATUS_UNVERIFIED,
+                ApplicationAvailabilityService.calculateStatus(
+                        LocalDate.of(2026, 4, 1), LocalDate.of(2027, 9, 30), null, false, now));
     }
 
     @Test

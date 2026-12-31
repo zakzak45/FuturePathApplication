@@ -31,7 +31,7 @@ This document describes the controls implemented in the codebase and the remaini
 - The unauthenticated Sentry test endpoint was removed.
 
 ### Privacy and consent
-- Cookie consent banner with accept all, reject optional and a preferences dialog. Consent records store chosen categories, policy version and timestamp in `futurepath_cookie_consent`.
+- Cookie consent: no consent banner is shown because only strictly necessary storage is used (no cookies, no tracking). The preferences dialog and cookie policy page stay available from the footer. Set `OPTIONAL_STORAGE_IN_USE` to true only if optional storage is added later. See `docs/COOKIES_AND_SESSIONS.md`.
 - Consent can be changed from the footer at any time.
 - Dedicated privacy and cookie policies describe the actual storage used (session token, display profile, consent record; no analytics or marketing tracking today).
 - Private pages set `noindex, nofollow`; `robots.txt` blocks dashboard routes.
@@ -47,7 +47,7 @@ This document describes the controls implemented in the codebase and the remaini
 ## Known gaps / next steps
 - Frontend sign-in tokens live in `sessionStorage`, not `HttpOnly` cookies. Moving to `HttpOnly` cookies requires a same-site deployment or `SameSite=None; Secure` with CSRF tokens; the current frontend and backend deploy on separate origins, so this was not changed without deployment changes.
 - Flyway migrations are enabled only in the `prod` profile. On a brand-new database with no tables, run once with `SPRING_JPA_HIBERNATE_DDL_AUTO=update` or create the base tables before enabling `validate`, because `V1` alters existing tables with `IF NOT EXISTS`. Existing production data is preserved.
-- University application dates must be entered or verified by an admin. Until dates are set, universities show as `UNKNOWN` and are not ranked as open.
+- University application dates are discovered from official sources, stored with a source URL and verification status, and recorded in `application_date_sources`. Until verified dates exist, opportunities show as `UNVERIFIED` and are never ranked as open. Admins can override dates; overrides are recorded in history.
 - Tests do not yet cover every controller or end-to-end user journey (no Playwright suite).
 - Rate limiting counters are in-memory per backend instance; use a shared store (for example Redis) if running multiple instances.
 - Supabase Row Level Security policies were not reviewed because the backend uses JDBC with a single database user; ensure the database role has least privilege and never expose the Supabase service key to the frontend.

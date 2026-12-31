@@ -29,6 +29,8 @@ public class PasswordResetService {
 
     private static final int TOKEN_BYTES = 32;
     private static final long TOKEN_LIFETIME_MINUTES = 30;
+    // Minimum gap between reset emails for the same account to limit mail flooding.
+    private static final long RESEND_COOLDOWN_SECONDS = 60;
     private static final String INVALID_LINK_MESSAGE =
             "This reset link is invalid, has already been used, or has expired. Request a new one.";
     private static final String PASSWORD_REUSE_MESSAGE =
@@ -55,6 +57,15 @@ public class PasswordResetService {
         }
 
         LocalDateTime now = LocalDateTime.now();
+        // Silently ignore repeat requests inside the cooldown. The response stays generic.
+        boolean recentlyIssued = tokenRepository.findByUserId(user.getId())
+                .map(existing -> existing.getCreatedAt() != null
+                        && existing.getCreatedAt().isAfter(now.minusSeconds(RESEND_COOLDOWN_SECONDS)))
+                .orElse(false);
+        if (recentlyIssued) {
+            log.info("Password reset request ignored during cooldown for user id {}", user.getId());
+            return;
+        }
         tokenRepository.deleteAllByUserId(user.getId());
 
         byte[] randomBytes = new byte[TOKEN_BYTES];
@@ -70,7 +81,7 @@ public class PasswordResetService {
 
         String resetLink = emailService.passwordResetUrl(token);
 
-        emailService.sendPasswordResetEmail(user.getEmail(), resetLink);
+        emailService.sendPasswordResetEmail(user.getEmail(), user.getName(), resetLink);
         log.info("Password reset requested and processed for user id {}", user.getId());
     }
 
@@ -101,6 +112,9 @@ public class PasswordResetService {
 
         record.setUsedAt(now);
         tokenRepository.save(record);
+        // Invalidate every other outstanding reset token for this account.
+        tokenRepository.deleteAllByUserId(user.getId());
+        // Revoke existing sessions after a password change.
         sessionRepository.deleteAllByUserId(user.getId());
         log.info("Password reset completed for user id {}", user.getId());
     }

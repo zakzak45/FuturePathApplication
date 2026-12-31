@@ -2,7 +2,9 @@ package com.futurepath.service;
 
 import com.futurepath.dto.InstitutionDTO;
 import com.futurepath.entity.ApsMarkBand;
+import com.futurepath.entity.ApplicationDateSource;
 import com.futurepath.entity.Institution;
+import com.futurepath.repository.ApplicationDateSourceRepository;
 import com.futurepath.repository.InstitutionRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -19,6 +21,7 @@ import java.util.Objects;
 public class InstitutionService {
     
     private final InstitutionRepository institutionRepository;
+    private final ApplicationDateSourceRepository applicationDateSourceRepository;
 
     @Transactional(readOnly = true)
     public List<InstitutionDTO> getInstitutionsByType(Institution.InstitutionType type) {
@@ -93,9 +96,42 @@ public class InstitutionService {
         institution.setApplicationUrl(trimToNull(dto.getApplicationUrl()));
         institution.setAcademicYear(dto.getAcademicYear());
         if (applicationDatesChanged) {
-            institution.setApplicationDatesUpdatedAt(java.time.Instant.now());
+            java.time.Instant now = java.time.Instant.now();
+            boolean hasDates = dto.getApplicationOpeningDate() != null || dto.getApplicationClosingDate() != null;
+            institution.setApplicationDatesUpdatedAt(now);
+            // A manual admin change is an authoritative override.
+            institution.setApplicationDatesVerified(hasDates);
+            institution.setApplicationDatesVerifiedAt(hasDates ? now : null);
+            institution.setApplicationDatesSourceUrl(hasDates
+                    ? trimToNull(dto.getOfficialAdmissionsUrl()) != null
+                            ? trimToNull(dto.getOfficialAdmissionsUrl())
+                            : trimToNull(dto.getApplicationUrl())
+                    : null);
+            Institution saved = institutionRepository.save(institution);
+            recordAdminOverride(saved, hasDates, now);
+            return convertToDTO(saved);
         }
         return convertToDTO(institutionRepository.save(institution));
+    }
+
+    private void recordAdminOverride(Institution institution, boolean hasDates, java.time.Instant now) {
+        ApplicationDateSource history = new ApplicationDateSource();
+        history.setInstitutionId(institution.getId());
+        history.setSourceUrl(institution.getApplicationDatesSourceUrl() != null
+                ? institution.getApplicationDatesSourceUrl()
+                : "admin-override");
+        history.setSourceType("ADMIN_OVERRIDE");
+        history.setDiscoveryStatus(hasDates ? "VERIFIED" : "UNVERIFIED");
+        history.setAcademicYear(institution.getAcademicYear());
+        history.setOpeningDate(institution.getApplicationOpeningDate());
+        history.setClosingDate(institution.getApplicationClosingDate());
+        history.setClosingTime(institution.getApplicationClosingTime());
+        history.setMessage(hasDates
+                ? "Dates set or corrected by an administrator."
+                : "Dates cleared by an administrator; shown as unverified.");
+        history.setApplied(hasDates);
+        history.setCheckedAt(now);
+        applicationDateSourceRepository.save(history);
     }
 
     private void validateApplicationWindow(java.time.LocalDate opening, java.time.LocalDate closing) {
@@ -164,6 +200,9 @@ public class InstitutionService {
         dto.setApplicationClosingTime(institution.getApplicationClosingTime());
         dto.setAcademicYear(institution.getAcademicYear());
         dto.setApplicationDatesUpdatedAt(institution.getApplicationDatesUpdatedAt());
+        dto.setApplicationDatesVerified(institution.isApplicationDatesVerified());
+        dto.setApplicationDatesSourceUrl(institution.getApplicationDatesSourceUrl());
+        dto.setApplicationDatesVerifiedAt(institution.getApplicationDatesVerifiedAt());
         return dto;
     }
 }

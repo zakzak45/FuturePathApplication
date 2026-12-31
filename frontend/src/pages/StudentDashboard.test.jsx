@@ -5,7 +5,8 @@ describe('application availability display helpers', () => {
   it('uses clear restrained status labels and styles', () => {
     expect(availabilityLabel.OPEN).toBe('Applications open');
     expect(availabilityLabel.DUE_TODAY).toBe('Due today');
-    expect(availabilityLabel.NOT_YET_OPEN).toBe('Upcoming');
+    expect(availabilityLabel.UPCOMING).toBe('Upcoming');
+    expect(availabilityLabel.UNVERIFIED).toBe('Dates not confirmed');
     expect(availabilityStyle.OPEN).toBeTruthy();
     expect(availabilityStyle.DUE_TODAY).toBeTruthy();
   });

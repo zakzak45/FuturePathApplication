@@ -49,9 +49,23 @@ Recommended steps for a provider such as Zoho Mail:
 
 No code change is needed to switch providers or sender addresses; change the environment variables only.
 
+## Templates
+
+All user email uses HTML and plain-text templates in `src/main/resources/email/`:
+
+- `verification.html/.txt` – new account verification.
+- `verification-resend.html/.txt` – new verification link.
+- `verification-expired.html/.txt` – expired link notice.
+- `password-reset.html/.txt` – password reset link (expires in 30 minutes, single use).
+
+Links use `FRONTEND_URL`: `/verify-email?token=...` and `/reset-password?token=...`. Raw tokens are never logged.
+
 ## Reliability
 
 - Verification emails are sent asynchronously on a small bounded thread pool (`emailTaskExecutor`).
-- Each verification email is retried once before giving up; the user can request a new link.
+- Password reset emails are sent on the request thread so a real SMTP failure is reported instead of hidden. The token is rolled back if delivery fails.
+- Each email is retried once before giving up.
+- Password reset has a 60-second per-account cooldown to limit mail flooding; repeat requests still return the generic response.
 - Development mode without `MAIL_HOST` logs a warning but never logs tokens or links.
 - Production mode without `MAIL_HOST` returns a clear configuration error for password reset requests; verification mail is skipped and logged.
+- SMTP failures never break authentication or payments: authentication, verification and password reset do not depend on Stripe.

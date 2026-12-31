@@ -152,42 +152,59 @@ public class EmailService {
         sendHtmlWithRetry(recipient, subject, html, text, "verification expired");
     }
 
-    public void sendPasswordResetEmail(String recipient, String resetLink) {
+    /**
+     * Password reset mail is sent on the caller thread so a real SMTP failure is
+     * reported to the user instead of being silently lost. The raw token is never logged.
+     */
+    public void sendPasswordResetEmail(String recipient, String displayName, String resetLink) {
         if (!emailConfigured) {
             handleNotConfigured("password reset", recipient);
             return;
         }
-        SimpleMailMessage message = new SimpleMailMessage();
-        message.setFrom(fromAddress);
-        message.setTo(recipient);
-        message.setSubject("Reset your FuturePath password");
-        message.setText("""
-                Hello,
-
-                We received a request to reset your FuturePath password.
-
-                Open this link to choose a new password:
-                %s
-
-                This link expires in 30 minutes and can be used once.
-                If you did not ask for a reset, you can ignore this email.
-
-                FuturePath Applications
-                """.formatted(resetLink));
+        String safeName = displayName == null || displayName.isBlank() ? "there" : displayName.trim();
+        String subject = "Reset your FuturePath password";
+        String html = renderTemplate("password-reset", "html",
+                java.util.Map.of(
+                        "name", escapeHtml(safeName),
+                        "actionUrl", escapeHtml(resetLink),
+                        "year", String.valueOf(Year.now().getValue())));
+        String text = renderTemplate("password-reset", "txt",
+                java.util.Map.of(
+                        "name", safeName,
+                        "actionUrl", resetLink,
+                        "year", String.valueOf(Year.now().getValue())));
 
         JavaMailSender mailSender = mailSenderProvider.getIfAvailable();
         if (mailSender == null) {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "EMAIL_NOT_CONFIGURED",
                     "The mail service is unavailable. Try again later.");
         }
-        try {
-            mailSender.send(message);
-            log.info("Password reset email sent to: {}", maskEmail(recipient));
-        } catch (MailException exception) {
-            log.error("Failed to send password reset email to {}: {}", maskEmail(recipient), exception.getMessage());
-            throw new ApiException(HttpStatus.BAD_GATEWAY, "EMAIL_SEND_FAILED",
-                    "We could not send the password reset email. Try again later.");
+        for (int attempt = 1; attempt <= SEND_ATTEMPTS; attempt++) {
+            try {
+                MimeMessage mimeMessage = mailSender.createMimeMessage();
+                MimeMessageHelper helper = new MimeMessageHelper(mimeMessage, true, StandardCharsets.UTF_8.name());
+                helper.setFrom(new InternetAddress(fromAddress, fromName));
+                helper.setTo(recipient);
+                helper.setSubject(subject);
+                helper.setText(text, html);
+                mailSender.send(mimeMessage);
+                log.info("Password reset email sent to: {}", maskEmail(recipient));
+                return;
+            } catch (MailException exception) {
+                log.error("Failed to send password reset email to {} (attempt {}/{}): {}",
+                        maskEmail(recipient), attempt, SEND_ATTEMPTS, exception.getMessage());
+                if (attempt < SEND_ATTEMPTS) {
+                    sleepBeforeRetry();
+                }
+            } catch (jakarta.mail.MessagingException | java.io.UnsupportedEncodingException exception) {
+                log.error("Could not build password reset email for {}: {}",
+                        maskEmail(recipient), exception.getMessage());
+                throw new ApiException(HttpStatus.BAD_GATEWAY, "EMAIL_SEND_FAILED",
+                        "We could not send the password reset email. Try again later.");
+            }
         }
+        throw new ApiException(HttpStatus.BAD_GATEWAY, "EMAIL_SEND_FAILED",
+                "We could not send the password reset email. Try again later.");
     }
 
     public void sendApplicationUpdateEmail(String recipient, String subject, String body) {

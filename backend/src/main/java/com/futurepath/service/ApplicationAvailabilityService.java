@@ -11,10 +11,9 @@ import com.futurepath.repository.InstitutionCourseRepository;
 import com.futurepath.repository.InstitutionRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.beans.factory.annotation.Value;
 
+import java.net.URI;
 import java.time.Clock;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZonedDateTime;
@@ -27,18 +26,26 @@ import java.util.Locale;
  * Authoritative application availability and ranking logic.
  * All date comparisons use Africa/Johannesburg time.
  *
+ * Status rules:
+ * - OPEN: the application period has started and the verified closing deadline has not passed.
+ * - DUE_TODAY: a refinement of OPEN where the verified deadline is later today.
+ * - UPCOMING: the verified opening date is in the future.
+ * - CLOSED: the verified closing date has passed.
+ * - UNVERIFIED: reliable dates or a verified state cannot be established. Never shown as open.
+ *
  * Date-only closing deadlines stay open until the end of that day (next day
  * 00:00 SAST). Where a closing time is supplied it is respected exactly.
- * A missing opening or closing date gives UNKNOWN and is never treated as open.
+ * A missing opening date means the start of the period cannot be confirmed,
+ * so a future deadline is UNVERIFIED until the opening date is known.
  */
 @Service
 public class ApplicationAvailabilityService {
 
     public static final String STATUS_OPEN = "OPEN";
     public static final String STATUS_DUE_TODAY = "DUE_TODAY";
-    public static final String STATUS_NOT_YET_OPEN = "NOT_YET_OPEN";
+    public static final String STATUS_UPCOMING = "UPCOMING";
     public static final String STATUS_CLOSED = "CLOSED";
-    public static final String STATUS_UNKNOWN = "UNKNOWN";
+    public static final String STATUS_UNVERIFIED = "UNVERIFIED";
 
     private final InstitutionRepository institutionRepository;
     private final InstitutionCourseRepository courseRepository;
@@ -73,62 +80,87 @@ public class ApplicationAvailabilityService {
         List<InstitutionAvailabilityDTO> results = new ArrayList<>();
 
         for (Institution institution : universities) {
-            String status = calculateStatus(
+            boolean institutionVerified = institution.isApplicationDatesVerified();
+            String institutionStatus = calculateStatus(
                     institution.getApplicationOpeningDate(),
                     institution.getApplicationClosingDate(),
                     institution.getApplicationClosingTime(),
+                    institutionVerified,
                     now);
-            boolean wanted = available
-                    ? STATUS_OPEN.equals(status) || STATUS_DUE_TODAY.equals(status)
-                    : STATUS_NOT_YET_OPEN.equals(status);
-            if (!wanted) {
-                continue;
-            }
+            boolean institutionWanted = available
+                    ? isOpen(institutionStatus)
+                    : STATUS_UPCOMING.equals(institutionStatus);
 
             List<InstitutionCourse> courses = courseRepository.findByInstitutionIdOrderByNameAsc(institution.getId());
             Integer aps = marks == null ? null : calculateAps(institution, marks);
-            InstitutionAvailabilityDTO dto = toAvailability(institution, status, now);
             List<InstitutionAvailabilityDTO.CourseAvailabilityDTO> courseDtos = new ArrayList<>();
             boolean hadEligibilityFiltered = false;
+            boolean anyCourseWanted = false;
+            String preferredCourseStatus = null;
+
             for (InstitutionCourse course : courses) {
-                LocalDate opening = course.getApplicationOpeningDate() != null
+                boolean hasOwnDates = course.getApplicationOpeningDate() != null
+                        || course.getApplicationClosingDate() != null;
+                LocalDate opening = hasOwnDates && course.getApplicationOpeningDate() != null
                         ? course.getApplicationOpeningDate() : institution.getApplicationOpeningDate();
-                LocalDate closing = course.getApplicationClosingDate() != null
+                LocalDate closing = hasOwnDates && course.getApplicationClosingDate() != null
                         ? course.getApplicationClosingDate() : institution.getApplicationClosingDate();
-                LocalTime closingTime = course.getApplicationClosingDate() != null
+                LocalTime closingTime = hasOwnDates && course.getApplicationClosingDate() != null
                         ? course.getApplicationClosingTime() : institution.getApplicationClosingTime();
-                String courseStatus = calculateStatus(opening, closing, closingTime, now);
-                if (available && !(STATUS_OPEN.equals(courseStatus) || STATUS_DUE_TODAY.equals(courseStatus))) {
+                boolean verified = hasOwnDates ? course.isApplicationDatesVerified() : institutionVerified;
+                String courseStatus = calculateStatus(opening, closing, closingTime, verified, now);
+                String applicationUrl = resolveApplicationUrl(course, institution);
+
+                boolean courseWanted = available
+                        ? isOpen(courseStatus) && isValidApplicationUrl(applicationUrl)
+                        : !STATUS_CLOSED.equals(courseStatus) && !STATUS_OPEN.equals(courseStatus);
+                if (!courseWanted) {
                     continue;
                 }
+                anyCourseWanted = true;
+                if (preferredCourseStatus == null) {
+                    preferredCourseStatus = courseStatus;
+                }
+
                 Boolean eligible = evaluateEligibility(course, aps, marks);
                 if (Boolean.FALSE.equals(eligible)) {
                     hadEligibilityFiltered = true;
                     continue;
                 }
-                InstitutionAvailabilityDTO.CourseAvailabilityDTO courseDto = new InstitutionAvailabilityDTO.CourseAvailabilityDTO();
+                InstitutionAvailabilityDTO.CourseAvailabilityDTO courseDto =
+                        new InstitutionAvailabilityDTO.CourseAvailabilityDTO();
                 courseDto.setId(course.getId());
                 courseDto.setName(course.getName());
                 courseDto.setMinimumAps(course.getMinimumAps());
                 courseDto.setRequirementsVerified(course.isRequirementsVerified());
                 courseDto.setEligible(eligible);
-                courseDto.setApplicationUrl(course.getApplicationUrl() != null
-                        ? course.getApplicationUrl() : institution.getApplicationUrl() != null
-                        ? institution.getApplicationUrl() : institution.getOfficialAdmissionsUrl());
+                courseDto.setApplicationUrl(applicationUrl);
                 courseDto.setApplicationOpeningDate(opening);
                 courseDto.setApplicationClosingDate(closing);
                 courseDto.setApplicationClosingTime(closingTime);
                 courseDto.setStatus(courseStatus);
+                courseDto.setApplicationDatesVerified(verified);
                 courseDto.setSubjectRequirements(course.getSubjectRequirements().stream()
                         .map(requirement -> new InstitutionAvailabilityDTO.SubjectRequirementDTO(
                                 requirement.getSubjectName(), requirement.getMinimumMark()))
                         .toList());
                 courseDtos.add(courseDto);
             }
+
             // If verified eligibility filtering removed every course, do not show the institution as an option.
-            if (marks != null && hadEligibilityFiltered && courseDtos.isEmpty() && !courses.isEmpty()) {
+            if (marks != null && hadEligibilityFiltered && courseDtos.isEmpty() && anyCourseWanted) {
                 continue;
             }
+            // Keep the institution only when it or a programme is genuinely available/upcoming.
+            if (!institutionWanted && !anyCourseWanted) {
+                continue;
+            }
+            if (available && courseDtos.isEmpty()) {
+                continue;
+            }
+
+            InstitutionAvailabilityDTO dto = toAvailability(institution, now);
+            dto.setStatus(institutionWanted ? institutionStatus : preferredCourseStatus);
             dto.setCourses(courseDtos);
             results.add(dto);
         }
@@ -143,21 +175,50 @@ public class ApplicationAvailabilityService {
         return results;
     }
 
+    private static boolean isOpen(String status) {
+        return STATUS_OPEN.equals(status) || STATUS_DUE_TODAY.equals(status);
+    }
+
+    private static String resolveApplicationUrl(InstitutionCourse course, Institution institution) {
+        if (course.getApplicationUrl() != null && !course.getApplicationUrl().isBlank()) {
+            return course.getApplicationUrl();
+        }
+        if (institution.getApplicationUrl() != null && !institution.getApplicationUrl().isBlank()) {
+            return institution.getApplicationUrl();
+        }
+        return institution.getOfficialAdmissionsUrl();
+    }
+
+    public static boolean isValidApplicationUrl(String value) {
+        if (value == null || value.isBlank()) {
+            return false;
+        }
+        try {
+            URI uri = URI.create(value.trim());
+            String scheme = uri.getScheme();
+            return ("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme))
+                    && uri.getHost() != null && !uri.getHost().isBlank();
+        } catch (IllegalArgumentException exception) {
+            return false;
+        }
+    }
+
+    public static String calculateStatus(LocalDate opening, LocalDate closing, LocalTime closingTime,
+                                         ZonedDateTime now) {
+        return calculateStatus(opening, closing, closingTime, true, now);
+    }
+
     /**
      * Calculates the application status. Public so the rules can be unit tested directly.
      */
     public static String calculateStatus(LocalDate opening, LocalDate closing, LocalTime closingTime,
-                                         ZonedDateTime now) {
-        if (now == null) {
-            return STATUS_UNKNOWN;
+                                         boolean datesVerified, ZonedDateTime now) {
+        if (now == null || !datesVerified) {
+            return STATUS_UNVERIFIED;
         }
         LocalDate today = now.toLocalDate();
-        if (opening != null && today.isBefore(opening)) {
-            return STATUS_NOT_YET_OPEN;
-        }
         if (closing == null) {
-            // No reliable closing date: do not claim the application is open.
-            return STATUS_UNKNOWN;
+            return STATUS_UNVERIFIED;
         }
         ZonedDateTime deadline = closingTime != null
                 ? closing.atTime(closingTime).atZone(now.getZone())
@@ -165,9 +226,12 @@ public class ApplicationAvailabilityService {
         if (!now.isBefore(deadline)) {
             return STATUS_CLOSED;
         }
+        if (opening != null && today.isBefore(opening)) {
+            return STATUS_UPCOMING;
+        }
         if (opening == null) {
-            // Opening date unknown but deadline still in future; show as open only if deadline today or later.
-            return closing.equals(today) ? STATUS_DUE_TODAY : STATUS_OPEN;
+            // The start of the application period is not confirmed, so never claim it is open.
+            return STATUS_UNVERIFIED;
         }
         if (closing.equals(today)) {
             return STATUS_DUE_TODAY;
@@ -255,7 +319,7 @@ public class ApplicationAvailabilityService {
         return true;
     }
 
-    private InstitutionAvailabilityDTO toAvailability(Institution institution, String status, ZonedDateTime now) {
+    private InstitutionAvailabilityDTO toAvailability(Institution institution, ZonedDateTime now) {
         InstitutionAvailabilityDTO dto = new InstitutionAvailabilityDTO();
         dto.setId(institution.getId());
         dto.setName(institution.getName());
@@ -267,7 +331,10 @@ public class ApplicationAvailabilityService {
         dto.setApplicationOpeningDate(institution.getApplicationOpeningDate());
         dto.setApplicationClosingDate(institution.getApplicationClosingDate());
         dto.setApplicationClosingTime(institution.getApplicationClosingTime());
-        dto.setStatus(status);
+        dto.setApplicationDatesVerified(institution.isApplicationDatesVerified());
+        dto.setApplicationDatesSourceUrl(institution.getApplicationDatesSourceUrl());
+        dto.setApplicationDatesVerifiedAt(institution.getApplicationDatesVerifiedAt());
+        dto.setStatus(STATUS_UNVERIFIED);
         dto.setLastUpdated(institution.getApplicationDatesUpdatedAt());
         return dto;
     }

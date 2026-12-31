@@ -21,6 +21,9 @@ public class InstitutionAvailabilityDTO {
     private LocalTime applicationClosingTime;
     private String status;
     private Instant lastUpdated;
+    private boolean applicationDatesVerified;
+    private String applicationDatesSourceUrl;
+    private Instant applicationDatesVerifiedAt;
     private List<CourseAvailabilityDTO> courses;
 
     @Data
@@ -35,6 +38,7 @@ public class InstitutionAvailabilityDTO {
         private LocalDate applicationClosingDate;
         private LocalTime applicationClosingTime;
         private String status;
+        private boolean applicationDatesVerified;
         private List<SubjectRequirementDTO> subjectRequirements;
     }
 

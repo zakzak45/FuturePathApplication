@@ -72,6 +72,15 @@ public class Institution {
     @Column(name = "application_dates_updated_at")
     private java.time.Instant applicationDatesUpdatedAt;
 
+    @Column(name = "application_dates_verified", nullable = false)
+    private boolean applicationDatesVerified = true;
+
+    @Column(name = "application_dates_source_url", length = 1000)
+    private String applicationDatesSourceUrl;
+
+    @Column(name = "application_dates_verified_at")
+    private java.time.Instant applicationDatesVerifiedAt;
+
     @ElementCollection
     @CollectionTable(name = "institution_aps_bands", joinColumns = @JoinColumn(name = "institution_id"))
     @OrderBy("minimumMark ASC")

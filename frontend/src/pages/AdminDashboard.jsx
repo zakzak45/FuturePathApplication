@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Download, FileText, LogOut, Eye } from 'lucide-react';
-import { applicationRequestAPI, adminStudentAPI, authAPI, institutionAPI, studentDocumentAPI } from '../services/api';
+import { applicationRequestAPI, adminStudentAPI, adminAdmissionsAPI, authAPI, institutionAPI, studentDocumentAPI } from '../services/api';
 import { saveBlobAsFile } from '../utils/downloadFile';
 import { clearSession, getStoredUser, hasValidSession } from '../utils/auth';
 import usePageMeta from '../utils/usePageMeta';
@@ -17,6 +17,9 @@ const AdminDashboard = () => {
   const [institutions, setInstitutions] = useState([]);
   const [institutionDrafts, setInstitutionDrafts] = useState({});
   const [savingInstitutionId, setSavingInstitutionId] = useState(null);
+  const [admissions, setAdmissions] = useState([]);
+  const [admissionsHistory, setAdmissionsHistory] = useState([]);
+  const [syncingAdmissions, setSyncingAdmissions] = useState(false);
   const [filter, setFilter] = useState('ALL');
   const [selectedRequest, setSelectedRequest] = useState(null);
   const [showDetailModal, setShowDetailModal] = useState(false);
@@ -37,6 +40,7 @@ const AdminDashboard = () => {
     fetchAllStudentDocuments();
     fetchStudents();
     fetchInstitutions();
+    fetchAdmissions();
   }, [navigate]);
 
   const fetchRequests = async () => {
@@ -80,6 +84,34 @@ const AdminDashboard = () => {
       }])));
     } catch (error) {
       setError(error.response?.data?.message || 'Could not load institutions.');
+    }
+  };
+
+  const fetchAdmissions = async () => {
+    try {
+      const [opportunitiesResponse, historyResponse] = await Promise.all([
+        adminAdmissionsAPI.getOpportunities(),
+        adminAdmissionsAPI.getHistory(),
+      ]);
+      setAdmissions(opportunitiesResponse.data || []);
+      setAdmissionsHistory(historyResponse.data || []);
+    } catch (admissionsError) {
+      setError(admissionsError.response?.data?.message || 'Could not load admissions discovery data.');
+    }
+  };
+
+  const handleSyncAdmissions = async () => {
+    setSyncingAdmissions(true);
+    setError('');
+    setNotice('');
+    try {
+      const { data } = await adminAdmissionsAPI.sync();
+      setNotice(`Discovery check complete: ${data.checked} checked, ${data.updated} updated, ${data.failed} failed.`);
+      fetchAdmissions();
+    } catch (syncError) {
+      setError(syncError.response?.data?.message || 'Could not run the admissions discovery check.');
+    } finally {
+      setSyncingAdmissions(false);
     }
   };
 
@@ -412,9 +444,88 @@ const AdminDashboard = () => {
         <section className="card mb-8">
           <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
             <div>
-              <h2 className="text-xl font-semibold">University application dates</h2>
+              <h2 className="text-xl font-semibold">Automated application discovery</h2>
               <p className="mt-1 text-sm text-gray-400">
-                The university rankings only show applications that are open in South African time. Leave dates empty if they are not confirmed; an application with missing dates is never shown as open.
+                The backend checks official university pages on a schedule. Dates are only marked verified when an
+                official source states them. Uncertain results never replace verified dates.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleSyncAdmissions}
+              disabled={syncingAdmissions}
+              className="btn-primary text-xs disabled:opacity-60"
+            >
+              {syncingAdmissions ? 'Checking…' : 'Run discovery check now'}
+            </button>
+          </div>
+          <div className="mb-6 overflow-x-auto">
+            <table className="w-full min-w-[900px] text-left text-sm">
+              <thead>
+                <tr className="border-b border-gray-700 text-xs uppercase text-gray-500">
+                  <th className="px-3 py-2">University</th>
+                  <th className="px-3 py-2">Status</th>
+                  <th className="px-3 py-2">Opening</th>
+                  <th className="px-3 py-2">Closing</th>
+                  <th className="px-3 py-2">Dates verified</th>
+                  <th className="px-3 py-2">Source</th>
+                  <th className="px-3 py-2">Last checked</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-800">
+                {admissions.map((item) => (
+                  <tr key={item.id} className="align-top text-gray-200">
+                    <td className="px-3 py-3 font-medium">{item.name}</td>
+                    <td className="px-3 py-3">{item.status}</td>
+                    <td className="px-3 py-3">{item.applicationOpeningDate || '—'}</td>
+                    <td className="px-3 py-3">{item.applicationClosingDate || '—'}</td>
+                    <td className="px-3 py-3">
+                      {item.applicationDatesVerified && (item.applicationOpeningDate || item.applicationClosingDate) ? 'Verified' : 'Unverified'}
+                      {item.sourceStatus && (
+                        <span className="block text-xs text-gray-500">{item.sourceStatus}</span>
+                      )}
+                    </td>
+                    <td className="px-3 py-3 text-xs break-all">
+                      {item.applicationDatesSourceUrl ? (
+                        <a href={item.applicationDatesSourceUrl} target="_blank" rel="noreferrer" className="text-blue-300 underline">
+                          {item.applicationDatesSourceUrl}
+                        </a>
+                      ) : '—'}
+                    </td>
+                    <td className="px-3 py-3 text-xs">
+                      {item.applicationDatesVerifiedAt ? new Date(item.applicationDatesVerifiedAt).toLocaleString() : '—'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <h3 className="mb-2 text-sm font-semibold text-gray-200">Recent discovery history and failures</h3>
+          {admissionsHistory.length === 0 ? (
+            <p className="rounded-lg bg-dark-accent p-4 text-sm text-gray-400">No discovery checks have run yet.</p>
+          ) : (
+            <ul className="space-y-2 text-xs text-gray-300">
+              {admissionsHistory.slice(0, 12).map((entry) => (
+                <li key={entry.id} className="rounded-lg bg-dark-accent p-3">
+                  <span className="font-medium text-white">{entry.institutionName}</span>
+                  {' · '}{entry.discoveryStatus}{entry.applied ? ' · applied' : ''}
+                  {' · '}{new Date(entry.checkedAt).toLocaleString()}
+                  <span className="block text-gray-400">{entry.message}</span>
+                  <span className="block break-all text-gray-500">{entry.sourceUrl}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="card mb-8">
+          <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 className="text-xl font-semibold">University application dates</h2>
+                            <p className="mt-1 text-sm text-gray-400">
+                Dates are discovered automatically from official sources. Use this table only to correct or override a
+                date. The rankings only show applications that are open in South African time with verified dates and a
+                valid link. Leave dates empty if they are not confirmed; missing dates are never shown as open.
               </p>
             </div>
             <span className="rounded-full bg-primary-blue/10 px-3 py-1 text-xs text-blue-200">

@@ -15,23 +15,15 @@ describe('CookieConsent', () => {
     localStorage.clear();
   });
 
-  it('shows the banner and stores no optional consent when optional storage is rejected', () => {
+  it('does not show a consent banner when only essential storage is used', () => {
     renderConsent();
-    expect(screen.getByRole('region', { name: /cookie consent/i })).toBeInTheDocument();
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: /reject optional/i }));
-
-    const stored = JSON.parse(localStorage.getItem(CONSENT_STORAGE_KEY));
-    expect(stored.preferences).toEqual({ functional: false, analytics: false, marketing: false });
-    expect(stored.version).toBeTruthy();
-    expect(stored.timestamp).toBeTruthy();
     expect(screen.queryByRole('region', { name: /cookie consent/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('lets the user customise optional categories in the preferences dialog', () => {
     renderConsent();
-    fireEvent.click(screen.getByRole('button', { name: /customise/i }));
+    fireEvent(window, new Event(OPEN_PREFERENCES_EVENT));
 
     expect(screen.getByRole('dialog', { name: /cookie preferences/i })).toBeInTheDocument();
     const necessary = screen.getByRole('checkbox', { name: /strictly necessary/i });

@@ -60,6 +60,15 @@ public class InstitutionCourse {
     @Column(name = "application_closing_time")
     private java.time.LocalTime applicationClosingTime;
 
+    @Column(name = "application_dates_verified", nullable = false)
+    private boolean applicationDatesVerified = true;
+
+    @Column(name = "application_dates_source_url", length = 1000)
+    private String applicationDatesSourceUrl;
+
+    @Column(name = "application_dates_verified_at")
+    private java.time.Instant applicationDatesVerifiedAt;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "institution_id", nullable = false)
     private Institution institution;

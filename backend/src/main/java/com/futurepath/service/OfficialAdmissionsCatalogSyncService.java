@@ -161,6 +161,8 @@ public class OfficialAdmissionsCatalogSyncService {
                 continue;
             }
             int apsColumn = findColumn(headers, List.of("minimum aps", "aps", "admission point score", "admission points"));
+            int openingColumn = findColumn(headers, List.of("opening date", "applications open", "opens"));
+            int closingColumn = findColumn(headers, List.of("closing date", "applications close", "closes", "deadline"));
             Elements tableRows = table.select("tr");
             for (Element row : tableRows) {
                 if (row == headerRow) {
@@ -177,7 +179,13 @@ public class OfficialAdmissionsCatalogSyncService {
                 Integer minimumAps = apsColumn >= 0 && apsColumn < cells.size()
                         ? parseMinimumAps(cells.get(apsColumn).text())
                         : null;
-                rows.add(new CourseRow(name, minimumAps, source));
+                java.time.LocalDate openingDate = openingColumn >= 0 && openingColumn < cells.size()
+                        ? ApplicationDateDiscoveryService.parseDateCell(cells.get(openingColumn).text())
+                        : null;
+                java.time.LocalDate closingDate = closingColumn >= 0 && closingColumn < cells.size()
+                        ? ApplicationDateDiscoveryService.parseDateCell(cells.get(closingColumn).text())
+                        : null;
+                rows.add(new CourseRow(name, minimumAps, source, openingDate, closingDate));
             }
         }
         return rows.stream().distinct().toList();
@@ -204,7 +212,8 @@ public class OfficialAdmissionsCatalogSyncService {
                     && !name.contains("Bachelor of Health Sciences")) {
                 name = "Bachelor of Health Sciences - " + name;
             }
-            rowsByName.putIfAbsent(name.toLowerCase(Locale.ROOT), new CourseRow(name, null, courseUri));
+            rowsByName.putIfAbsent(name.toLowerCase(Locale.ROOT),
+                    new CourseRow(name, null, courseUri, null, null));
         }
         return List.copyOf(rowsByName.values());
     }
@@ -253,6 +262,15 @@ public class OfficialAdmissionsCatalogSyncService {
             URI courseSource = row.sourceUri() == null ? source : row.sourceUri();
             course.setOfficialSourceUrl(courseSource.toString());
             course.setRequirementsSourceCheckedAt(Instant.now());
+            if ((row.openingDate() != null || row.closingDate() != null)
+                    && (row.closingDate() == null || row.openingDate() == null
+                            || !row.closingDate().isBefore(row.openingDate()))) {
+                course.setApplicationOpeningDate(row.openingDate());
+                course.setApplicationClosingDate(row.closingDate());
+                course.setApplicationDatesVerified(true);
+                course.setApplicationDatesSourceUrl(courseSource.toString());
+                course.setApplicationDatesVerifiedAt(Instant.now());
+            }
             courseRepository.save(course);
             imported++;
         }
@@ -284,6 +302,10 @@ public class OfficialAdmissionsCatalogSyncService {
         }
     }
 
-    record CourseRow(String name, Integer minimumAps, URI sourceUri) {
+    record CourseRow(String name, Integer minimumAps, URI sourceUri,
+                     java.time.LocalDate openingDate, java.time.LocalDate closingDate) {
+        CourseRow(String name, Integer minimumAps, URI sourceUri) {
+            this(name, minimumAps, sourceUri, null, null);
+        }
     }
 }
