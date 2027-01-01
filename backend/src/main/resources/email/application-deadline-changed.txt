@@ -1,0 +1,20 @@
+Official application deadline changed
+
+Hello {{name}},
+
+{{institutionName}} has announced a new application deadline for the {{academicYear}} academic year ({{intake}} intake).
+
+Institution: {{institutionName}}
+Scope: {{programmeLine}}
+Academic year: {{academicYear}}
+Intake: {{intake}}
+New closing date: {{closingLine}}
+
+Future reminders are recalculated from the new official deadline. Always confirm on the official application page.
+
+Official application page: {{applicationUrl}}
+
+You get this email because you follow {{institutionName}} on FuturePath.
+
+Unsubscribe from notifications for this institution:
+{{unsubscribeUrl}}

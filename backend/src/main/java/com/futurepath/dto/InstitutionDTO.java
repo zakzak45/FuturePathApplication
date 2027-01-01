@@ -21,6 +21,10 @@ public class InstitutionDTO {
     private String code;
     private Institution.InstitutionType type;
     private String officialAdmissionsUrl;
+    private String province;
+    private String websiteUrl;
+    private String registrationSourceUrl;
+    private boolean registrationVerified;
     private boolean apsRulesVerified;
     private Instant admissionsSourceCheckedAt;
     private String admissionsSourceStatus;

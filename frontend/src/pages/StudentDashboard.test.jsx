@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { availabilityLabel, availabilityStyle, formatApplicationDate } from './StudentDashboard';
+import {
+  availabilityLabel,
+  availabilityStyle,
+  formatApplicationDate,
+  opportunityStatusLabel,
+  opportunityStatusStyle,
+} from './StudentDashboard';
 
 describe('application availability display helpers', () => {
   it('uses clear restrained status labels and styles', () => {
@@ -9,6 +15,18 @@ describe('application availability display helpers', () => {
     expect(availabilityLabel.UNVERIFIED).toBe('Dates not confirmed');
     expect(availabilityStyle.OPEN).toBeTruthy();
     expect(availabilityStyle.DUE_TODAY).toBeTruthy();
+  });
+
+  it('labels every application cycle status with text, not colour only', () => {
+    expect(opportunityStatusLabel.OPEN).toBe('Open');
+    expect(opportunityStatusLabel.CLOSING_SOON).toBe('Closing soon');
+    expect(opportunityStatusLabel.OPENING_SOON).toBe('Opening soon');
+    expect(opportunityStatusLabel.EXPECTED).toBe('Expected');
+    expect(opportunityStatusLabel.UNVERIFIED).toBe('Unverified');
+    expect(opportunityStatusLabel.CLOSED).toBe('Closed');
+    expect(opportunityStatusStyle.OPEN).toContain('emerald');
+    expect(opportunityStatusStyle.CLOSING_SOON).toContain('orange');
+    expect(opportunityStatusStyle.OPENING_SOON).toContain('blue');
   });
 
   it('formats date-only deadlines without timezone shifts', () => {

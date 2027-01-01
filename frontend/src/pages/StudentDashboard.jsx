@@ -20,6 +20,7 @@ import {
   applicationRequestAPI,
   authAPI,
   bursaryAPI,
+  followAPI,
   institutionAPI,
   paymentAPI,
   studentAPI,
@@ -191,6 +192,50 @@ export const availabilityStyle = {
   UNVERIFIED: 'border-gray-500/30 bg-gray-500/10 text-gray-300',
 };
 
+export const opportunityStatusLabel = {
+  OPEN: 'Open',
+  CLOSING_SOON: 'Closing soon',
+  OPENING_SOON: 'Opening soon',
+  UPCOMING: 'Opening later',
+  EXPECTED: 'Expected',
+  UNVERIFIED: 'Unverified',
+  CLOSED: 'Closed',
+};
+
+export const opportunityStatusStyle = {
+  OPEN: 'border-emerald-400/40 bg-emerald-400/10 text-emerald-200',
+  CLOSING_SOON: 'border-orange-400/50 bg-orange-400/10 text-orange-200',
+  OPENING_SOON: 'border-blue-400/40 bg-blue-400/10 text-blue-200',
+  UPCOMING: 'border-blue-400/30 bg-blue-400/10 text-blue-200',
+  EXPECTED: 'border-gray-500/30 bg-gray-500/10 text-gray-300',
+  UNVERIFIED: 'border-gray-500/30 bg-gray-500/10 text-gray-300',
+  CLOSED: 'border-gray-500/30 bg-gray-500/10 text-gray-300',
+};
+
+const SA_PROVINCES = ['Eastern Cape', 'Free State', 'Gauteng', 'KwaZulu-Natal', 'Limpopo', 'Mpumalanga', 'North West', 'Northern Cape', 'Western Cape'];
+const INSTITUTION_TYPES = [
+  { value: 'UNIVERSITY', label: 'University' },
+  { value: 'UNIVERSITY_OF_TECHNOLOGY', label: 'University of technology' },
+  { value: 'PUBLIC_TVET_COLLEGE', label: 'Public TVET college' },
+  { value: 'TVET_COLLEGE', label: 'TVET college' },
+  { value: 'PRIVATE_HIGHER_EDUCATION_INSTITUTION', label: 'Private higher education institution' },
+  { value: 'PRIVATE_COLLEGE', label: 'Private college' },
+  { value: 'CAO', label: 'Application service' },
+];
+const INTAKE_OPTIONS = [
+  { value: 'MAIN', label: 'Main intake' },
+  { value: 'MIDYEAR', label: 'Mid-year intake' },
+  { value: 'LATE', label: 'Late applications' },
+  { value: 'POSTGRADUATE', label: 'Postgraduate' },
+];
+const emptyFilters = { type: '', province: '', academicYear: '', intake: '', status: '', programme: '' };
+const opportunityGroups = [
+  { key: 'open', title: 'Applications open now', statuses: ['OPEN', 'CLOSING_SOON'], tone: 'text-emerald-200' },
+  { key: 'soon', title: 'Opening soon', statuses: ['OPENING_SOON', 'UPCOMING'], tone: 'text-blue-200' },
+  { key: 'expected', title: 'Expected upcoming cycles — not officially confirmed', statuses: ['EXPECTED'], tone: 'text-gray-300' },
+  { key: 'unverified', title: 'Not yet announced or unverified', statuses: ['UNVERIFIED'], tone: 'text-gray-400' },
+];
+
 const StudentDashboard = () => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -221,13 +266,28 @@ const StudentDashboard = () => {
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileError, setProfileError] = useState('');
   const [profileNotice, setProfileNotice] = useState('');
+  const [opportunities, setOpportunities] = useState([]);
+  const [opportunityTotal, setOpportunityTotal] = useState(0);
+  const [opportunitiesLoading, setOpportunitiesLoading] = useState(true);
+  const [opportunityError, setOpportunityError] = useState('');
+  const [filters, setFilters] = useState(emptyFilters);
+  const [follows, setFollows] = useState([]);
+  const [followBusyId, setFollowBusyId] = useState(null);
+  const [detailInstitution, setDetailInstitution] = useState(null);
+  const [detailData, setDetailData] = useState(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState('');
 
-  const institutionType = requestForm.serviceType === 'CAO_APPLICATION'
-    ? 'CAO'
-    : requestForm.serviceType === 'TVET_APPLICATION' ? 'TVET_COLLEGE' : 'UNIVERSITY';
+  const institutionTypesFor = (serviceType) => {
+    if (serviceType === 'CAO_APPLICATION') return ['CAO'];
+    if (serviceType === 'TVET_APPLICATION') return ['TVET_COLLEGE', 'PUBLIC_TVET_COLLEGE'];
+    return ['UNIVERSITY', 'UNIVERSITY_OF_TECHNOLOGY', 'PRIVATE_HIGHER_EDUCATION_INSTITUTION'];
+  };
   const institutionChoices = useMemo(
-    () => institutions.filter((institution) => institution.type === institutionType),
-    [institutions, institutionType],
+    () => institutions.filter((institution) =>
+      institutionTypesFor(requestForm.serviceType).includes(institution.type)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [institutions, requestForm.serviceType],
   );
   const exploreQuery = exploreSearch.trim().toLowerCase();
   const availableRanked = useMemo(
@@ -263,6 +323,80 @@ const StudentDashboard = () => {
   );
   const shouldSuggestLatestResults = ['Grade 11', 'Grade 12'].includes(profile?.gradeLevel);
 
+  // Server-side opportunity search with filters.
+  useEffect(() => {
+    let active = true;
+    const timer = setTimeout(async () => {
+      setOpportunitiesLoading(true);
+      setOpportunityError('');
+      try {
+        const params = { size: 60 };
+        if (exploreSearch.trim()) params.q = exploreSearch.trim();
+        Object.entries(filters).forEach(([key, value]) => {
+          if (value !== '' && value !== null) params[key] = value;
+        });
+        const response = await institutionAPI.getOpportunities(params);
+        if (!active) return;
+        setOpportunities(response.data.items || []);
+        setOpportunityTotal(response.data.total || 0);
+      } catch (loadError) {
+        if (active) setOpportunityError(errorMessage(loadError));
+      } finally {
+        if (active) setOpportunitiesLoading(false);
+      }
+    }, 300);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [exploreSearch, filters]);
+
+  const isFollowingInstitution = (institutionId) =>
+    follows.some((follow) => follow.institutionId === institutionId && !follow.unsubscribedAt);
+
+  const toggleFollow = async (institution) => {
+    setFollowBusyId(institution.id);
+    setError('');
+    try {
+      if (isFollowingInstitution(institution.id)) {
+        await followAPI.unfollow(institution.id);
+        setFollows((current) => current.filter((follow) => follow.institutionId !== institution.id));
+        setNotice(`You no longer follow ${institution.name}.`);
+      } else {
+        const response = await followAPI.follow({
+          institutionId: institution.id,
+          consent: true,
+          schoolOpenNotifications: true,
+          closingReminders: true,
+        });
+        setFollows((current) => [
+          response.data,
+          ...current.filter((follow) => follow.institutionId !== institution.id),
+        ]);
+        setNotice(`You follow ${institution.name}. We email you only about officially verified dates. You can unsubscribe at any time.`);
+      }
+    } catch (followError) {
+      setError(errorMessage(followError));
+    } finally {
+      setFollowBusyId(null);
+    }
+  };
+
+  const openInstitutionDetail = async (institutionId) => {
+    setDetailInstitution(institutionId);
+    setDetailData(null);
+    setDetailError('');
+    setDetailLoading(true);
+    try {
+      const response = await institutionAPI.getApplications(institutionId);
+      setDetailData(response.data);
+    } catch (detailLoadError) {
+      setDetailError(errorMessage(detailLoadError));
+    } finally {
+      setDetailLoading(false);
+    }
+  };
+
   // Check for payment success query parameter on mount or location change
   useEffect(() => {
     const params = new URLSearchParams(location.search);
@@ -294,13 +428,14 @@ const StudentDashboard = () => {
     const loadPortal = async () => {
       try {
         const [profileResponse, requestResponse, institutionResponse, bursaryResponse,
-          availableResponse, upcomingResponse] = await Promise.all([
+          availableResponse, upcomingResponse, followsResponse] = await Promise.all([
           studentAPI.getById(user.studentId),
           applicationRequestAPI.getByStudentId(user.studentId),
           institutionAPI.getAll(),
           bursaryAPI.getAll(),
           institutionAPI.getAvailable(user.studentId).catch(() => ({ data: [] })),
           institutionAPI.getUpcoming(user.studentId).catch(() => ({ data: [] })),
+          followAPI.getAll().catch(() => ({ data: [] })),
         ]);
         if (!active) return;
         setProfile(profileResponse.data);
@@ -309,6 +444,7 @@ const StudentDashboard = () => {
         setBursaries(bursaryResponse.data);
         setAvailableInstitutions(availableResponse.data || []);
         setUpcomingInstitutions(upcomingResponse.data || []);
+        setFollows(followsResponse.data || []);
         const documentResponse = await studentDocumentAPI.getByStudentId(user.studentId);
         if (active) setDocuments(documentResponse.data);
       } catch (loadError) {
@@ -592,7 +728,7 @@ const StudentDashboard = () => {
             <div className="grid grid-cols-3 gap-3">
               <StatCard value={requests.length} label="Requests" />
               <StatCard value={documents.length} label="Documents" />
-              <StatCard value={availableInstitutions.length + upcomingInstitutions.length} label="Open / upcoming" />
+              <StatCard value={opportunities.filter((item) => ['OPEN', 'CLOSING_SOON', 'OPENING_SOON', 'UPCOMING'].includes(item.status)).length} label="Open / upcoming" />
             </div>
           </div>
         </section>
@@ -615,8 +751,8 @@ const StudentDashboard = () => {
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-2 text-[11px] text-gray-400">
-                  <span className="rounded-full border border-emerald-400/20 bg-emerald-400/10 px-3 py-1.5 text-emerald-200">{availableInstitutions.length} open now</span>
-                  <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5">{upcomingInstitutions.length} opening soon</span>
+                  <span className="rounded-full border border-emerald-400/20 bg-emerald-400/10 px-3 py-1.5 text-emerald-200">{opportunities.filter((item) => ['OPEN', 'CLOSING_SOON'].includes(item.status)).length} open now</span>
+                  <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5">{opportunities.filter((item) => ['OPENING_SOON', 'UPCOMING'].includes(item.status)).length} opening soon</span>
                 </div>
               </div>
 
@@ -660,59 +796,108 @@ const StudentDashboard = () => {
                 </div>
               )}
 
-              {exploreQuery !== '' && (
-                <p className="mt-4 text-sm text-gray-300" role="status">
-                  {filteredExploreRows.length === 0 ? (
-                    <>No matches for “{exploreSearch.trim()}”</>
-                  ) : (
-                    <>
-                      <span className="font-semibold text-white">{filteredExploreRows.length}</span>{' '}
-                      {filteredExploreRows.length === 1 ? 'result' : 'results'} for “{exploreSearch.trim()}”
-                    </>
-                  )}
-                </p>
+              <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <div>
+                  <label htmlFor="filterType" className="mb-1 block text-xs font-medium text-gray-400">Institution type</label>
+                  <select id="filterType" value={filters.type} onChange={(event) => setFilters((current) => ({ ...current, type: event.target.value }))} className="input-field">
+                    <option value="">All types</option>
+                    {INSTITUTION_TYPES.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="filterProvince" className="mb-1 block text-xs font-medium text-gray-400">Province</label>
+                  <select id="filterProvince" value={filters.province} onChange={(event) => setFilters((current) => ({ ...current, province: event.target.value }))} className="input-field">
+                    <option value="">All provinces</option>
+                    {SA_PROVINCES.map((province) => <option key={province} value={province}>{province}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="filterYear" className="mb-1 block text-xs font-medium text-gray-400">Academic year</label>
+                  <input id="filterYear" type="number" min="2020" max="2100" value={filters.academicYear} onChange={(event) => setFilters((current) => ({ ...current, academicYear: event.target.value }))} placeholder="e.g. 2027" className="input-field" />
+                </div>
+                <div>
+                  <label htmlFor="filterIntake" className="mb-1 block text-xs font-medium text-gray-400">Intake</label>
+                  <select id="filterIntake" value={filters.intake} onChange={(event) => setFilters((current) => ({ ...current, intake: event.target.value }))} className="input-field">
+                    <option value="">All intakes</option>
+                    {INTAKE_OPTIONS.map((intake) => <option key={intake.value} value={intake.value}>{intake.label}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="filterStatus" className="mb-1 block text-xs font-medium text-gray-400">Application status</label>
+                  <select id="filterStatus" value={filters.status} onChange={(event) => setFilters((current) => ({ ...current, status: event.target.value }))} className="input-field">
+                    <option value="">All statuses</option>
+                    <option value="OPEN">Open</option>
+                    <option value="CLOSING_SOON">Closing soon</option>
+                    <option value="OPENING_SOON">Opening soon</option>
+                    <option value="UPCOMING">Opening later</option>
+                    <option value="EXPECTED">Expected</option>
+                    <option value="UNVERIFIED">Unverified</option>
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="filterProgramme" className="mb-1 block text-xs font-medium text-gray-400">Programme</label>
+                  <input id="filterProgramme" type="text" value={filters.programme} onChange={(event) => setFilters((current) => ({ ...current, programme: event.target.value }))} placeholder="e.g. BCom" className="input-field" />
+                </div>
+              </div>
+
+              {(exploreQuery !== '' || Object.values(filters).some(Boolean)) && (
+                <div className="mt-3 flex flex-wrap items-center gap-3">
+                  <p className="text-sm text-gray-300" role="status">
+                    <span className="font-semibold text-white">{opportunityTotal}</span>{' '}
+                    {opportunityTotal === 1 ? 'opportunity' : 'opportunities'} found
+                  </p>
+                  <button type="button" onClick={() => { setExploreSearch(''); setFilters(emptyFilters); }} className="text-xs font-semibold text-violet-300 hover:text-violet-200">
+                    Clear search and filters
+                  </button>
+                </div>
               )}
 
-              {filteredExploreRows.length === 0 ? (
+              {opportunitiesLoading ? (
+                <div role="status" className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                  {[0, 1, 2].map((item) => <div key={item} className="skeleton h-56 rounded-2xl" aria-hidden="true" />)}
+                  <span className="sr-only">Loading application opportunities…</span>
+                </div>
+              ) : opportunityError ? (
+                <div role="alert" className="mt-4 rounded-2xl border border-red-500/40 bg-red-950/40 px-4 py-3 text-sm text-red-200">
+                  {opportunityError}
+                </div>
+              ) : opportunities.length === 0 ? (
                 <div className="mt-4 rounded-2xl border border-dashed border-white/10 px-6 py-10 text-center">
                   <p className="text-sm text-gray-300">
-                    {exploreQuery === ''
-                      ? 'No universities currently have confirmed open or upcoming application dates.'
-                      : 'Check the spelling or try a shorter name.'}
+                    No application opportunities match these filters. Try a different year, status or institution.
                   </p>
-                  {exploreQuery !== '' && (
-                    <button type="button" onClick={() => setExploreSearch('')} className="mt-3 text-xs font-semibold text-violet-300 hover:text-violet-200">
-                      Clear search
-                    </button>
-                  )}
+                  <button type="button" onClick={() => { setExploreSearch(''); setFilters(emptyFilters); }} className="mt-3 text-xs font-semibold text-violet-300 hover:text-violet-200">
+                    Clear search and filters
+                  </button>
                 </div>
               ) : (
                 <div className="mt-4 space-y-7">
-                  {filteredAvailable.length > 0 && (
-                    <div>
-                      <h3 className="text-sm font-semibold uppercase tracking-wide text-emerald-200">Applications open now</h3>
-                      <div className="mt-3 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                        {filteredAvailable.map((institution) => (
-                          <InstitutionCard key={`open-${institution.id}`} institution={institution} />
-                        ))}
+                  {opportunityGroups.map((group) => {
+                    const rows = opportunities.filter((item) => group.statuses.includes(item.status));
+                    if (rows.length === 0) return null;
+                    return (
+                      <div key={group.key}>
+                        <h3 className={`text-sm font-semibold uppercase tracking-wide ${group.tone}`}>{group.title}</h3>
+                        <div className="mt-3 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                          {rows.map((item) => (
+                            <OpportunityCard
+                              key={`${item.cycleId || 'legacy'}-${item.institutionId}-${item.academicYear || ''}-${item.intake || ''}-${item.programmeName || ''}`}
+                              opportunity={item}
+                              following={isFollowingInstitution(item.institutionId)}
+                              followBusy={followBusyId === item.institutionId}
+                              onToggleFollow={() => toggleFollow({ id: item.institutionId, name: item.institutionName })}
+                              onOpenDetail={() => openInstitutionDetail(item.institutionId)}
+                            />
+                          ))}
+                        </div>
                       </div>
-                    </div>
-                  )}
-                  {filteredUpcoming.length > 0 && (
-                    <div>
-                      <h3 className="text-sm font-semibold uppercase tracking-wide text-violet-200">Opening soon</h3>
-                      <div className="mt-3 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                        {filteredUpcoming.map((institution) => (
-                          <InstitutionCard key={`upcoming-${institution.id}`} institution={institution} />
-                        ))}
-                      </div>
-                    </div>
-                  )}
+                    );
+                  })}
                 </div>
               )}
 
               <p className="mt-5 text-xs leading-5 text-gray-500">
-                Application dates are found automatically from the official institution websites and shown in South African time. Closed or unconfirmed windows are not shown. Always check the official institution link for course-specific dates.
+                Statuses use South African time and are calculated on the server. “Expected” dates come from historical patterns and are not official. Only officially verified dates can show as open or send reminders. Always check the official institution link for programme-specific dates.
               </p>
             </div>
           </div>
@@ -1088,6 +1273,96 @@ const StudentDashboard = () => {
           </section>
         </div>
       )}
+      {detailInstitution && (
+        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/70 p-4 sm:items-center" role="dialog" aria-modal="true" aria-labelledby="institutionDetailTitle">
+          <div className="my-8 w-full max-w-3xl rounded-3xl border border-white/10 bg-dark-card p-5 sm:p-7">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2 id="institutionDetailTitle" className="text-xl font-bold text-white">{detailData?.name || 'Institution application dates'}</h2>
+                {detailData && (
+                  <p className="mt-1 text-sm text-gray-400">
+                    {institutionTypeLabel({ type: detailData.type, name: detailData.name })}
+                    {detailData.province ? ` · ${detailData.province}` : ''}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => { setDetailInstitution(null); setDetailData(null); }}
+                aria-label="Close application dates"
+                className="rounded-lg p-2 text-gray-400 hover:bg-white/10 hover:text-white"
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            </div>
+
+            {detailLoading && <p role="status" className="mt-5 text-sm text-gray-400">Loading application dates…</p>}
+            {detailError && <p role="alert" className="mt-5 text-sm text-red-200">{detailError}</p>}
+
+            {detailData && (
+              <div className="mt-5 space-y-5">
+                {detailData.cycles?.length ? (
+                  ['CURRENT', 'UPCOMING_VERIFIED', 'EXPECTED', 'UNANNOUNCED', 'HISTORICAL'].map((group) => {
+                    const rows = detailData.cycles.filter((cycle) => cycle.group === group);
+                    if (!rows.length) return null;
+                    const titles = {
+                      CURRENT: 'Current application opportunities',
+                      UPCOMING_VERIFIED: 'Upcoming verified cycles',
+                      EXPECTED: 'Expected cycles — not confirmed',
+                      UNANNOUNCED: 'Unannounced or unverified',
+                      HISTORICAL: 'Historical closed cycles',
+                    };
+                    return (
+                      <div key={group}>
+                        <h3 className="text-sm font-semibold uppercase tracking-wide text-gray-300">{titles[group]}</h3>
+                        <ul className="mt-2 space-y-2">
+                          {rows.map((cycle) => (
+                            <li key={cycle.id} className="rounded-xl border border-white/10 bg-black/20 p-3 text-sm">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="font-medium text-white">
+                                  {cycle.academicYear} · {cycle.intake}
+                                  {cycle.programmeName ? ` · ${cycle.programmeName}` : ''}
+                                  {cycle.faculty ? ` · ${cycle.faculty}` : ''}
+                                  {cycle.campus ? ` · ${cycle.campus}` : ''}
+                                </span>
+                                <span className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${opportunityStatusStyle[cycle.status] || opportunityStatusStyle.UNVERIFIED}`}>
+                                  {opportunityStatusLabel[cycle.status] || 'Unverified'}
+                                </span>
+                              </div>
+                              <p className="mt-1 text-xs text-gray-400">
+                                Opens {cycle.openingDate ? formatApplicationDate(cycle.openingDate) : 'not set'}
+                                {' · '}Closes {cycle.closingDate ? formatApplicationDate(cycle.closingDate, cycle.closingTime) : 'not set'}
+                                {' · '}{cycle.dateClassification === 'VERIFIED' ? 'Verified official date' : 'Expected — not officially confirmed'}
+                              </p>
+                              {cycle.dateClassification === 'EXPECTED' && (
+                                <p className="mt-1 text-xs text-gray-500">These dates are estimated from past cycles. They are not official dates.</p>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    );
+                  })
+                ) : (
+                  <p className="text-sm text-gray-400">No application cycles are recorded yet. Use the official link to check dates.</p>
+                )}
+
+                {detailData.unannounced && (
+                  <p className="rounded-xl border border-gray-500/30 bg-gray-500/10 p-3 text-xs text-gray-300">
+                    The next cycle for academic year {detailData.nextAcademicYear} has not been announced. No dates are shown for it.
+                  </p>
+                )}
+
+                {detailData.applicationUrl && (
+                  <a href={detailData.applicationUrl} target="_blank" rel="noreferrer" className="btn-primary inline-flex items-center gap-2">
+                    Go to the official application page <ArrowUpRight size={14} aria-hidden="true" />
+                  </a>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </main>
   );
 };
@@ -1107,10 +1382,83 @@ const ProfileField = ({ label, value }) => (
 );
 
 const institutionTypeLabel = (institution) => {
-  if (institution.type === 'TVET_COLLEGE') return 'TVET college';
+  if (institution.type === 'PUBLIC_TVET_COLLEGE' || institution.type === 'TVET_COLLEGE') return 'TVET college';
+  if (institution.type === 'PRIVATE_HIGHER_EDUCATION_INSTITUTION') return 'Private higher education institution';
+  if (institution.type === 'PRIVATE_COLLEGE') return 'Private college';
+  if (institution.type === 'UNIVERSITY_OF_TECHNOLOGY') return 'University of technology';
   if (institution.type === 'CAO') return 'Application service';
   if (/university of technology/i.test(institution.name || '')) return 'University of technology';
   return 'University';
+};
+
+const OpportunityCard = ({ opportunity, following, followBusy, onToggleFollow, onOpenDetail }) => {
+  const status = opportunity.status || 'UNVERIFIED';
+  const isExpected = opportunity.dateClassification === 'EXPECTED';
+  const isVerified = opportunity.dateClassification === 'VERIFIED';
+  const scope = [opportunity.programmeName, opportunity.faculty, opportunity.campus].filter(Boolean).join(' · ');
+  return (
+    <article className="flex flex-col rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+      <div className="flex items-start gap-3">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-500/30 to-indigo-500/10 text-sm font-bold text-violet-200 ring-1 ring-violet-400/20">
+          {initialsFor(opportunity.institutionName || '')}
+        </span>
+        <div className="min-w-0 flex-1">
+          <h3 className="text-sm font-semibold leading-5 text-white">{opportunity.institutionName}</h3>
+          <p className="mt-0.5 text-[11px] text-gray-400">
+            {institutionTypeLabel({ type: opportunity.institutionType, name: opportunity.institutionName })}
+            {opportunity.province ? ` · ${opportunity.province}` : ''}
+          </p>
+        </div>
+        <span className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-medium ${opportunityStatusStyle[status] || opportunityStatusStyle.UNVERIFIED}`}>
+          {opportunityStatusLabel[status] || 'Unverified'}
+        </span>
+      </div>
+      {scope && <p className="mt-2 text-xs text-gray-300">{scope}</p>}
+      <dl className="mt-3 grid grid-cols-2 gap-2">
+        <div className="rounded-xl border border-white/5 bg-black/20 p-3">
+          <dt className="text-[10px] font-semibold uppercase tracking-wider text-gray-500">Academic year</dt>
+          <dd className="mt-1 text-xs text-gray-200">{opportunity.academicYear || 'Not stated'} · {opportunity.intake || 'MAIN'}</dd>
+        </div>
+        <div className="rounded-xl border border-white/5 bg-black/20 p-3">
+          <dt className="text-[10px] font-semibold uppercase tracking-wider text-gray-500">Opening</dt>
+          <dd className="mt-1 text-xs text-gray-200">
+            {isExpected ? 'Expected ' : ''}{opportunity.openingDate ? formatApplicationDate(opportunity.openingDate) : 'Not set'}
+          </dd>
+        </div>
+        <div className="col-span-2 rounded-xl border border-white/5 bg-black/20 p-3">
+          <dt className="text-[10px] font-semibold uppercase tracking-wider text-gray-500">Closing</dt>
+          <dd className="mt-1 text-xs text-gray-200">
+            {isExpected ? 'Expected ' : ''}{opportunity.closingDate ? formatApplicationDate(opportunity.closingDate, opportunity.closingTime) : 'Not set'}
+          </dd>
+        </div>
+      </dl>
+      <p className="mt-2 text-[11px] text-gray-500">
+        {isVerified
+          ? 'Verified from an official institution source.'
+          : isExpected
+            ? 'Expected date from past cycles. Not officially confirmed.'
+            : 'Dates not yet confirmed.'}
+      </p>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <button type="button" onClick={onOpenDetail} className="rounded-lg border border-white/10 px-3 py-1.5 text-xs font-medium text-gray-200 hover:bg-white/10">
+          View all dates
+        </button>
+        <button
+          type="button"
+          onClick={onToggleFollow}
+          disabled={followBusy}
+          className={`rounded-lg border px-3 py-1.5 text-xs font-medium disabled:opacity-50 ${following ? 'border-violet-400/40 bg-violet-400/10 text-violet-200' : 'border-white/10 text-gray-200 hover:bg-white/10'}`}
+        >
+          {followBusy ? 'Saving…' : following ? 'Following' : 'Follow'}
+        </button>
+      </div>
+      {opportunity.applicationUrl && (
+        <a href={opportunity.applicationUrl} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center justify-between rounded-xl border border-white/10 px-3 py-2.5 text-xs font-semibold text-violet-200 transition hover:bg-violet-400/10">
+          Official application page <ArrowUpRight size={14} aria-hidden="true" />
+        </a>
+      )}
+    </article>
+  );
 };
 
 const InstitutionCard = ({ institution }) => {

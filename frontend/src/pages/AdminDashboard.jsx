@@ -6,6 +6,7 @@ import { saveBlobAsFile } from '../utils/downloadFile';
 import { clearSession, getStoredUser, hasValidSession } from '../utils/auth';
 import usePageMeta from '../utils/usePageMeta';
 import ConfirmDialog from '../components/ConfirmDialog';
+import AdminAdmissionsPanel from '../components/AdminAdmissionsPanel';
 
 const AdminDashboard = () => {
   const navigate = useNavigate();
@@ -22,6 +23,7 @@ const AdminDashboard = () => {
   const [adminNotes, setAdminNotes] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [activeTab, setActiveTab] = useState('REQUESTS');
   usePageMeta('Admin dashboard | FuturePath Applications', 'FuturePath staff dashboard.', { noindex: true });
 
   useEffect(() => {
@@ -236,6 +238,29 @@ const AdminDashboard = () => {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {error && <div role="alert" className="mb-5 rounded-lg border border-red-500/40 bg-red-950/50 px-4 py-3 text-sm text-red-200">{error}</div>}
         {notice && <div role="status" className="mb-5 rounded-lg border border-green-500/40 bg-green-950/40 px-4 py-3 text-sm text-green-200">{notice}</div>}
+
+        <div className="mb-6 flex flex-wrap gap-2" role="tablist" aria-label="Admin sections">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'REQUESTS'}
+            onClick={() => setActiveTab('REQUESTS')}
+            className={`rounded-lg px-4 py-2 text-sm font-medium ${activeTab === 'REQUESTS' ? 'bg-primary-blue text-white' : 'border border-white/10 text-gray-300 hover:bg-white/10'}`}
+          >
+            Student requests
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'ADMISSIONS'}
+            onClick={() => setActiveTab('ADMISSIONS')}
+            className={`rounded-lg px-4 py-2 text-sm font-medium ${activeTab === 'ADMISSIONS' ? 'bg-primary-blue text-white' : 'border border-white/10 text-gray-300 hover:bg-white/10'}`}
+          >
+            Institutions and application dates
+          </button>
+        </div>
+
+        {activeTab === 'ADMISSIONS' ? <AdminAdmissionsPanel /> : (<>
 
         {/* Stats */}
         <div className="grid md:grid-cols-4 gap-4 mb-8">
@@ -691,6 +716,7 @@ const AdminDashboard = () => {
           </div>
         </div>
       )}
+        </>)}
       </div>
       <ConfirmDialog
         open={Boolean(pendingDelete)}

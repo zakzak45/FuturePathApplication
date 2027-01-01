@@ -77,6 +77,10 @@ public class InstitutionService {
         if (dto.getOfficialAdmissionsUrl() != null) {
             institution.setOfficialAdmissionsUrl(dto.getOfficialAdmissionsUrl());
         }
+        institution.setProvince(trimToNull(dto.getProvince()));
+        institution.setWebsiteUrl(trimToNull(dto.getWebsiteUrl()));
+        institution.setRegistrationSourceUrl(trimToNull(dto.getRegistrationSourceUrl()));
+        institution.setRegistrationVerified(dto.isRegistrationVerified());
         if (apsChanged) {
             institution.setApsRulesVerified(false);
         }
@@ -187,6 +191,10 @@ public class InstitutionService {
         dto.setCode(institution.getCode());
         dto.setType(institution.getType());
         dto.setOfficialAdmissionsUrl(institution.getOfficialAdmissionsUrl());
+        dto.setProvince(institution.getProvince());
+        dto.setWebsiteUrl(institution.getWebsiteUrl());
+        dto.setRegistrationSourceUrl(institution.getRegistrationSourceUrl());
+        dto.setRegistrationVerified(institution.isRegistrationVerified());
         dto.setApsRulesVerified(institution.isApsRulesVerified());
         dto.setAdmissionsSourceCheckedAt(institution.getAdmissionsSourceCheckedAt());
         dto.setAdmissionsSourceStatus(institution.getAdmissionsSourceStatus());

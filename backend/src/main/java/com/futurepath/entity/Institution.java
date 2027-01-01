@@ -81,6 +81,18 @@ public class Institution {
     @Column(name = "application_dates_verified_at")
     private java.time.Instant applicationDatesVerifiedAt;
 
+    @Column(name = "province", length = 40)
+    private String province;
+
+    @Column(name = "website_url", length = 1000)
+    private String websiteUrl;
+
+    @Column(name = "registration_source_url", length = 1000)
+    private String registrationSourceUrl;
+
+    @Column(name = "registration_verified", nullable = false)
+    private boolean registrationVerified;
+
     @ElementCollection
     @CollectionTable(name = "institution_aps_bands", joinColumns = @JoinColumn(name = "institution_id"))
     @OrderBy("minimumMark ASC")
@@ -88,7 +100,11 @@ public class Institution {
     
     public enum InstitutionType {
         UNIVERSITY,
+        UNIVERSITY_OF_TECHNOLOGY,
         TVET_COLLEGE,
+        PUBLIC_TVET_COLLEGE,
+        PRIVATE_HIGHER_EDUCATION_INSTITUTION,
+        PRIVATE_COLLEGE,
         CAO
     }
 }

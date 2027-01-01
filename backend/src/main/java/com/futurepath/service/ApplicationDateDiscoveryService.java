@@ -2,8 +2,10 @@ package com.futurepath.service;
 
 import com.futurepath.config.OfficialAdmissionsSources;
 import com.futurepath.entity.ApplicationDateSource;
+import com.futurepath.entity.ApplicationVerificationLog;
 import com.futurepath.entity.Institution;
 import com.futurepath.repository.ApplicationDateSourceRepository;
+import com.futurepath.repository.ApplicationVerificationLogRepository;
 import com.futurepath.repository.InstitutionRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -78,6 +80,7 @@ public class ApplicationDateDiscoveryService {
 
     private final InstitutionRepository institutionRepository;
     private final ApplicationDateSourceRepository historyRepository;
+    private final ApplicationVerificationLogRepository verificationLogRepository;
 
     @Value("${app.admissions.discovery.enabled:true}")
     private boolean discoveryEnabled;
@@ -107,14 +110,17 @@ public class ApplicationDateDiscoveryService {
         int updated = 0;
         int failed = 0;
         int unverified = 0;
-        List<Institution> universities = institutionRepository.findByType(Institution.InstitutionType.UNIVERSITY);
+        List<Institution> universities = institutionRepository.findAll();
+        String runId = java.util.UUID.randomUUID().toString();
         for (Institution institution : universities) {
             Optional<URI> source = sourceUriFor(institution);
             if (source.isEmpty()) {
                 continue;
             }
             checked++;
+            Instant startedAt = Instant.now();
             DiscoveryOutcome outcome = discoverForInstitution(institution, source.get());
+            recordVerificationLog(runId, institution, source.get(), outcome, startedAt);
             switch (outcome) {
                 case UPDATED -> updated++;
                 case UNVERIFIED -> unverified++;
@@ -228,6 +234,28 @@ public class ApplicationDateDiscoveryService {
             recordHistory(institution, sourceUri, "FAILED", null, null, null, null,
                     "The source check was interrupted before completion.", false, now);
             return DiscoveryOutcome.FAILED;
+        }
+    }
+
+    private void recordVerificationLog(String runId, Institution institution, URI sourceUri,
+                                       DiscoveryOutcome outcome, Instant startedAt) {
+        try {
+            ApplicationVerificationLog logRow = new ApplicationVerificationLog();
+            logRow.setRunId(runId);
+            logRow.setInstitutionId(institution.getId());
+            logRow.setSourceUrl(sourceUri == null ? null : sourceUri.toString());
+            logRow.setOutcome(outcome.name());
+            logRow.setMessage(switch (outcome) {
+                case UPDATED -> "Application dates were updated from the official source.";
+                case CONFIRMED -> "The official source confirms the existing application dates.";
+                case UNVERIFIED -> "No reliable dates were found or the result was ambiguous. Existing data was kept and flagged for admin review.";
+                case FAILED -> "The official source could not be checked. Verified data was not changed.";
+            });
+            logRow.setStartedAt(startedAt);
+            logRow.setFinishedAt(Instant.now());
+            verificationLogRepository.save(logRow);
+        } catch (RuntimeException exception) {
+            log.warn("Could not write verification log for {}: {}", institution.getCode(), exception.getMessage());
         }
     }
 

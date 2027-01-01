@@ -294,6 +294,59 @@ public class EmailService {
         }
     }
 
+    public String unsubscribeUrl(String rawToken) {
+        return frontendUrl.replaceAll("/+$", "") + "/unsubscribe?token="
+                + URLEncoder.encode(rawToken, StandardCharsets.UTF_8);
+    }
+
+    /**
+     * Sends an institution application notification with the configured template.
+     * Returns true only when the mail server accepted the message.
+     */
+    public boolean sendApplicationNotificationEmail(String recipient, String subject,
+                                                    String templateName, java.util.Map<String, String> values) {
+        if (recipient == null || recipient.isBlank()) {
+            log.warn("Cannot send application notification: no recipient address.");
+            return false;
+        }
+        if (!emailConfigured) {
+            log.warn("Email is not configured. Application notification ({}) was not sent to: {}",
+                    templateName, maskEmail(recipient));
+            return false;
+        }
+        JavaMailSender mailSender = mailSenderProvider.getIfAvailable();
+        if (mailSender == null) {
+            log.error("Mail sender is unavailable. Application notification was not sent to {}.", maskEmail(recipient));
+            return false;
+        }
+        java.util.Map<String, String> htmlValues = new java.util.HashMap<>();
+        for (java.util.Map.Entry<String, String> entry : values.entrySet()) {
+            htmlValues.put(entry.getKey(), escapeHtml(entry.getValue()));
+        }
+        String html = renderTemplate(templateName, "html", htmlValues);
+        String text = renderTemplate(templateName, "txt", values);
+        for (int attempt = 1; attempt <= SEND_ATTEMPTS; attempt++) {
+            try {
+                MimeMessage mimeMessage = mailSender.createMimeMessage();
+                MimeMessageHelper helper = new MimeMessageHelper(mimeMessage, true, StandardCharsets.UTF_8.name());
+                helper.setFrom(new InternetAddress(fromAddress, fromName));
+                helper.setTo(recipient);
+                helper.setSubject(subject);
+                helper.setText(text, html);
+                mailSender.send(mimeMessage);
+                log.info("Application notification email ({}) sent to: {}", templateName, maskEmail(recipient));
+                return true;
+            } catch (MailException | jakarta.mail.MessagingException | java.io.UnsupportedEncodingException exception) {
+                log.error("Failed to send application notification ({}) to {} (attempt {}/{}): {}",
+                        templateName, maskEmail(recipient), attempt, SEND_ATTEMPTS, exception.getMessage());
+                if (attempt < SEND_ATTEMPTS) {
+                    sleepBeforeRetry();
+                }
+            }
+        }
+        return false;
+    }
+
     private String renderTemplate(String name, String extension, java.util.Map<String, String> values) {
         String path = "email/" + name + "." + extension;
         try {

@@ -100,8 +100,23 @@ export const institutionAPI = {
   getUpcoming: (studentId) => api.get('/institutions/upcoming', {
     params: studentId ? { studentId } : {},
   }),
+  getOpportunities: (params) => api.get('/institutions/opportunities', { params }),
+  getApplications: (id) => api.get(`/institutions/${id}/applications`),
   create: (data) => api.post('/institutions', data),
   update: (id, data) => api.put(`/institutions/${id}`, data),
+};
+
+export const followAPI = {
+  getAll: () => api.get('/me/follows'),
+  follow: (data) => api.post('/me/follows', data),
+  update: (institutionId, data) => api.put(`/me/follows/${institutionId}`, data),
+  unfollow: (institutionId) => api.delete(`/me/follows/${institutionId}`),
+  notifications: () => api.get('/me/notifications'),
+};
+
+export const unsubscribeAPI = {
+  preview: (token) => api.get('/notifications/unsubscribe', { params: { token } }),
+  confirm: (token) => api.post('/notifications/unsubscribe', { token }),
 };
 
 export const courseAPI = {
@@ -126,6 +141,18 @@ export const adminAdmissionsAPI = {
     params: institutionId ? { institutionId } : {},
   }),
   sync: () => api.post('/admin/admissions/sync'),
+  getCycles: (institutionId) => api.get('/admin/admissions/cycles', { params: { institutionId } }),
+  createCycle: (institutionId, data) => api.post(`/admin/admissions/institutions/${institutionId}/cycles`, data),
+  updateCycle: (id, data) => api.put(`/admin/admissions/cycles/${id}`, data),
+  verifyCycle: (id, data) => api.post(`/admin/admissions/cycles/${id}/verify`, data || {}),
+  correctCycle: (id, data) => api.post(`/admin/admissions/cycles/${id}/correct`, data),
+  unverifyCycle: (id, reason) => api.post(`/admin/admissions/cycles/${id}/unverify`, { reason }),
+  getCycleHistory: (id) => api.get(`/admin/admissions/cycles/${id}/history`),
+  getVerificationLog: (institutionId) => api.get('/admin/admissions/verification-log', {
+    params: institutionId ? { institutionId } : {},
+  }),
+  adminInstitutions: () => api.get('/admin/institutions'),
+  importRegistry: () => api.post('/admin/institutions/import-registry'),
 };
 
 export const bursaryAPI = {

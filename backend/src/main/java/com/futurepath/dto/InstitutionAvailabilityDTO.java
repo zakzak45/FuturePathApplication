@@ -20,6 +20,13 @@ public class InstitutionAvailabilityDTO {
     private LocalDate applicationClosingDate;
     private LocalTime applicationClosingTime;
     private String status;
+    /** Exact cycle status: OPEN, CLOSING_SOON, OPENING_SOON, UPCOMING, EXPECTED, UNVERIFIED or CLOSED. */
+    private String opportunityStatus;
+    private String opportunityStatusLabel;
+    private String dateClassification;
+    private String intake;
+    private Long cycleId;
+    private String province;
     private Instant lastUpdated;
     private boolean applicationDatesVerified;
     private String applicationDatesSourceUrl;
