@@ -2,6 +2,7 @@ package com.futurepath.service;
 
 import com.futurepath.dto.ApplicationCycleDTO;
 import com.futurepath.dto.ApplicationCycleRequest;
+import com.futurepath.dto.AdmissionsCalendarEntryRequest;
 import com.futurepath.entity.Institution;
 import com.futurepath.entity.InstitutionApplicationCycle;
 import com.futurepath.entity.InstitutionApplicationCycle.DateClassification;
@@ -21,12 +22,14 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -184,5 +187,100 @@ class ApplicationCycleServiceTest {
         assertEquals("UNVERIFIED", dto.getVerificationStatus());
         assertEquals(ApplicationStatusService.UNVERIFIED, dto.getStatus());
         verify(historyRepository).save(any());
+    }
+
+    @Test
+    void calendarImportCreatesAnUnverifiedExpectedCycle() {
+        when(institutionRepository.findByNameIgnoreCase("University of Johannesburg"))
+                .thenReturn(Optional.of(institution));
+        when(cycleRepository.findByScopeKey(anyString())).thenReturn(Optional.empty());
+        when(cycleRepository.save(any(InstitutionApplicationCycle.class))).thenAnswer(invocation -> {
+            InstitutionApplicationCycle cycle = invocation.getArgument(0);
+            cycle.setId(21L);
+            return cycle;
+        });
+
+        var summary = service.importExpectedCalendar(2027, List.of(new AdmissionsCalendarEntryRequest(
+                "University of Johannesburg", LocalDate.of(2026, 4, 1), LocalDate.of(2026, 10, 31),
+                "https://www.uj.ac.za/admission-aid/new/", null)));
+
+        ArgumentCaptor<InstitutionApplicationCycle> captor =
+                ArgumentCaptor.forClass(InstitutionApplicationCycle.class);
+        verify(cycleRepository).save(captor.capture());
+        InstitutionApplicationCycle imported = captor.getValue();
+        assertEquals(2027, imported.getAcademicYear());
+        assertEquals(LocalDate.of(2026, 4, 1), imported.getOpeningDate());
+        assertEquals(DateClassification.UNVERIFIED, imported.getDateClassification());
+        assertEquals(VerificationStatus.UNVERIFIED, imported.getVerificationStatus());
+        assertEquals(1, summary.get("created"));
+        verify(historyRepository).save(any());
+    }
+
+    @Test
+    void calendarImportDoesNotOverwriteAnOfficiallyVerifiedCycle() {
+        InstitutionApplicationCycle existing = new InstitutionApplicationCycle();
+        existing.setId(22L);
+        existing.setInstitution(institution);
+        existing.setAcademicYear(2027);
+        existing.setIntake("MAIN");
+        existing.setOpeningDate(LocalDate.of(2026, 4, 2));
+        existing.setClosingDate(LocalDate.of(2026, 10, 31));
+        existing.setDateClassification(DateClassification.VERIFIED);
+        existing.setVerificationStatus(VerificationStatus.VERIFIED);
+        when(institutionRepository.findByNameIgnoreCase("University of Johannesburg"))
+                .thenReturn(Optional.of(institution));
+        when(cycleRepository.findByScopeKey(anyString())).thenReturn(Optional.of(existing));
+
+        var summary = service.importExpectedCalendar(2027, List.of(new AdmissionsCalendarEntryRequest(
+                "University of Johannesburg", LocalDate.of(2026, 4, 1), LocalDate.of(2026, 10, 30),
+                "https://www.uj.ac.za/admission-aid/new/", null)));
+
+        assertEquals(LocalDate.of(2026, 4, 2), existing.getOpeningDate());
+        assertEquals(1, summary.get("skippedVerified"));
+        verify(cycleRepository, never()).save(any());
+    }
+
+    @Test
+    void officialCycleSyncRetainsAnExistingOpeningDateWhenThePageOnlyConfirmsClosing() {
+        InstitutionApplicationCycle existing = new InstitutionApplicationCycle();
+        existing.setId(23L);
+        existing.setInstitution(institution);
+        existing.setAcademicYear(2027);
+        existing.setIntake("MAIN");
+        existing.setOpeningDate(LocalDate.of(2026, 4, 1));
+        existing.setClosingDate(LocalDate.of(2026, 9, 30));
+        existing.setDateClassification(DateClassification.EXPECTED);
+        existing.setVerificationStatus(VerificationStatus.UNVERIFIED);
+        when(cycleRepository.findByScopeKey(anyString())).thenReturn(Optional.of(existing));
+        when(cycleRepository.save(any(InstitutionApplicationCycle.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(institutionRepository.save(any(Institution.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        boolean changed = service.syncOfficialCycle(institution, 2027, null,
+                LocalDate.of(2026, 10, 1), "https://www.uj.ac.za/admission-aid/new/", null);
+
+        assertEquals(LocalDate.of(2026, 4, 1), existing.getOpeningDate());
+        assertEquals(LocalDate.of(2026, 10, 1), existing.getClosingDate());
+        assertEquals(DateClassification.VERIFIED, existing.getDateClassification());
+        org.junit.jupiter.api.Assertions.assertTrue(changed);
+        verify(historyRepository).save(any());
+    }
+
+    @Test
+    void officialCycleSyncRejectsAClosingDateBeforeTheExistingOpening() {
+        InstitutionApplicationCycle existing = new InstitutionApplicationCycle();
+        existing.setId(24L);
+        existing.setInstitution(institution);
+        existing.setAcademicYear(2027);
+        existing.setIntake("MAIN");
+        existing.setOpeningDate(LocalDate.of(2026, 4, 1));
+        existing.setClosingDate(LocalDate.of(2026, 9, 30));
+        when(cycleRepository.findByScopeKey(anyString())).thenReturn(Optional.of(existing));
+
+        assertThrows(IllegalArgumentException.class, () -> service.syncOfficialCycle(
+                institution, 2027, null, LocalDate.of(2026, 3, 31),
+                "https://www.uj.ac.za/admission-aid/new/", null));
+
+        assertEquals(LocalDate.of(2026, 9, 30), existing.getClosingDate());
+        verify(cycleRepository, never()).save(any());
     }
 }

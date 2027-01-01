@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  parseAdmissionsCalendarDate,
   publicTvetAdmissions2027,
   universityAdmissions2027,
 } from './admissionsCalendar2027.js';
@@ -15,7 +16,14 @@ describe('admissions calendars', () => {
         expect(institution.opens).toBeTruthy();
         expect(institution.closes).toBeTruthy();
         expect(institution.website).toMatch(/^https:\/\//);
+        expect(parseAdmissionsCalendarDate(institution.closes)).not.toBeNull();
       }
     }
+  });
+
+  it('converts exact dates and leaves month-only opening windows unset', () => {
+    expect(parseAdmissionsCalendarDate('11 May 2026')).toBe('2026-05-11');
+    expect(parseAdmissionsCalendarDate('30 September 2026 (main national deadline)')).toBe('2026-09-30');
+    expect(parseAdmissionsCalendarDate('September 2026 (national application window)')).toBeNull();
   });
 });

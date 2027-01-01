@@ -1,5 +1,10 @@
 import { useEffect, useState } from 'react';
 import { adminAdmissionsAPI } from '../services/api';
+import {
+  parseAdmissionsCalendarDate,
+  publicTvetAdmissions2027,
+  universityAdmissions2027,
+} from '../data/admissionsCalendar2027.js';
 
 const INTAKES = ['MAIN', 'MIDYEAR', 'LATE', 'POSTGRADUATE'];
 const CLASSIFICATIONS = ['EXPECTED', 'VERIFIED', 'HISTORICAL', 'UNVERIFIED'];
@@ -14,7 +19,7 @@ const STATUS_LABELS = {
 };
 
 const emptyCycleForm = {
-  academicYear: new Date().getFullYear() + 1,
+  academicYear: new Date().getFullYear(),
   intake: 'MAIN',
   programmeName: '',
   faculty: '',
@@ -27,6 +32,14 @@ const emptyCycleForm = {
   dateClassification: 'EXPECTED',
   reason: '',
 };
+
+const calendar2027Entries = [...universityAdmissions2027, ...publicTvetAdmissions2027]
+  .map((institution) => ({
+    institutionName: institution.name,
+    openingDate: parseAdmissionsCalendarDate(institution.opens),
+    closingDate: parseAdmissionsCalendarDate(institution.closes),
+    sourceUrl: institution.website,
+  }));
 
 /**
  * Admin admissions panel: institutions, application cycles, verification and
@@ -42,6 +55,7 @@ const AdminAdmissionsPanel = () => {
   const [history, setHistory] = useState([]);
   const [log, setLog] = useState([]);
   const [summary, setSummary] = useState(null);
+  const [targetAcademicYear, setTargetAcademicYear] = useState(new Date().getFullYear());
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
@@ -98,7 +112,7 @@ const AdminAdmissionsPanel = () => {
     setNotice('');
     try {
       await action();
-      setNotice(successMessage);
+      if (successMessage) setNotice(successMessage);
       if (selectedId) await loadCycles(selectedId);
       await loadInstitutions();
       await loadLog();
@@ -228,8 +242,8 @@ const AdminAdmissionsPanel = () => {
 
   const runVerification = () => runAction(
     async () => {
-      const response = await adminAdmissionsAPI.sync();
-      setNotice(`Verification run finished: ${response.data.checked} checked, ${response.data.updated} updated, ${response.data.unverified} unverified, ${response.data.failed} failed.`);
+      const response = await adminAdmissionsAPI.sync(targetAcademicYear);
+      setNotice(`Academic year ${targetAcademicYear} verification finished: ${response.data.checked} checked, ${response.data.updated} updated, ${response.data.unverified} unverified, ${response.data.failed} failed.`);
     },
     '',
   );
@@ -237,8 +251,9 @@ const AdminAdmissionsPanel = () => {
   const importRegistry = () => runAction(
     async () => {
       const response = await adminAdmissionsAPI.importRegistry();
-      setSummary(response.data);
-      setNotice('Institution registry imported. Review the summary below.');
+      const calendarResponse = await adminAdmissionsAPI.import2027Calendar(calendar2027Entries);
+      setSummary({ ...response.data, calendar: calendarResponse.data });
+      setNotice('Institution registry and 2027 baseline imported. Baseline dates remain unverified until an official-source check succeeds.');
     },
     '',
   );
@@ -253,16 +268,29 @@ const AdminAdmissionsPanel = () => {
         <div>
           <h2 className="text-xl font-semibold">Institutions and application dates</h2>
           <p className="mt-1 text-sm text-gray-400">
-            Review institutions, manage application cycles, verify official dates and check automated verification results.
+            Import the 2027 baseline as unverified, then verify the selected academic year against official institution pages.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button type="button" disabled={busy} onClick={runVerification} className="btn-secondary text-sm disabled:opacity-50">
-            Run verification now
-          </button>
-          <button type="button" disabled={busy} onClick={importRegistry} className="btn-secondary text-sm disabled:opacity-50">
-            Import institution registry
-          </button>
+          <label className="text-xs text-gray-400">
+            Academic year
+            <input
+              type="number"
+              min="2020"
+              max="2100"
+              value={targetAcademicYear}
+              onChange={(event) => setTargetAcademicYear(Number(event.target.value) || new Date().getFullYear())}
+              className="input-field mt-1 w-28"
+            />
+          </label>
+          <div className="flex items-end gap-2">
+            <button type="button" disabled={busy} onClick={runVerification} className="btn-secondary text-sm disabled:opacity-50">
+              Verify {targetAcademicYear} from official sites
+            </button>
+            <button type="button" disabled={busy} onClick={importRegistry} className="btn-secondary text-sm disabled:opacity-50">
+              Import institutions + 2027 baseline
+            </button>
+          </div>
         </div>
       </div>
 
@@ -286,6 +314,13 @@ const AdminAdmissionsPanel = () => {
               </li>
             ))}
           </ul>
+          {summary.calendar && (
+            <p className="mt-3">
+              2027 cycle baseline: {summary.calendar.created} created · {summary.calendar.updated} updated ·
+              {' '}{summary.calendar.skippedVerified} verified cycles preserved ·
+              {' '}{summary.calendar.missingInstitutionCount} institution(s) not matched.
+            </p>
+          )}
         </div>
       )}
 

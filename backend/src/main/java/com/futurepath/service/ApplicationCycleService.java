@@ -2,6 +2,7 @@ package com.futurepath.service;
 
 import com.futurepath.dto.ApplicationCycleDTO;
 import com.futurepath.dto.ApplicationCycleRequest;
+import com.futurepath.dto.AdmissionsCalendarEntryRequest;
 import com.futurepath.dto.InstitutionApplicationsDTO;
 import com.futurepath.entity.ApplicationDateHistory;
 import com.futurepath.entity.Institution;
@@ -24,8 +25,10 @@ import java.time.LocalTime;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -211,6 +214,149 @@ public class ApplicationCycleService {
         return toDto(saved, saved.getInstitution(), ZonedDateTime.now(clock));
     }
 
+    @Transactional
+    public Map<String, Object> importExpectedCalendar(int academicYear,
+                                                       List<AdmissionsCalendarEntryRequest> entries) {
+        if (academicYear != 2027) {
+            throw new IllegalArgumentException("The available baseline calendar is for academic year 2027");
+        }
+        if (entries == null) {
+            throw new IllegalArgumentException("Calendar entries are required");
+        }
+
+        int created = 0;
+        int updated = 0;
+        int skippedVerified = 0;
+        List<String> missingInstitutions = new ArrayList<>();
+        Instant now = clock.instant();
+
+        for (AdmissionsCalendarEntryRequest entry : entries) {
+            if (entry == null || !hasText(entry.institutionName())) {
+                throw new IllegalArgumentException("Every calendar entry needs an institution name");
+            }
+            if (entry.openingDate() == null && entry.closingDate() == null) {
+                throw new IllegalArgumentException("Every calendar entry needs an opening or closing date");
+            }
+            validateUrl(entry.sourceUrl(), "Official source URL");
+            validateUrl(entry.applicationUrl(), "Application URL");
+
+            Institution institution = institutionRepository.findByNameIgnoreCase(entry.institutionName().trim())
+                    .orElse(null);
+            if (institution == null) {
+                missingInstitutions.add(entry.institutionName().trim());
+                continue;
+            }
+
+            InstitutionApplicationCycle cycle = new InstitutionApplicationCycle();
+            cycle.setInstitution(institution);
+            cycle.setAcademicYear(academicYear);
+            cycle.setIntake(INTAKE_MAIN);
+            cycle.setScopeKey(scopeKey(cycle));
+            InstitutionApplicationCycle existing = cycleRepository.findByScopeKey(cycle.getScopeKey()).orElse(null);
+            if (existing != null && existing.getDateClassification() == DateClassification.VERIFIED
+                    && existing.getVerificationStatus() == VerificationStatus.VERIFIED) {
+                skippedVerified++;
+                continue;
+            }
+
+            Snapshot before = existing == null ? null : new Snapshot(existing);
+            if (existing != null) {
+                cycle = existing;
+            } else {
+                cycle.setCreatedAt(now);
+            }
+
+            cycle.setOpeningDate(entry.openingDate());
+            cycle.setClosingDate(entry.closingDate());
+            cycle.setSourceUrl(trimToNull(entry.sourceUrl()));
+            if (hasText(entry.applicationUrl())) {
+                cycle.setApplicationUrl(entry.applicationUrl().trim());
+            }
+            cycle.setDateClassification(DateClassification.UNVERIFIED);
+            cycle.setVerificationStatus(VerificationStatus.UNVERIFIED);
+            cycle.setLastCheckedAt(null);
+            cycle.setLastUpdatedAt(now);
+            validateDates(cycle);
+
+            InstitutionApplicationCycle saved = cycleRepository.save(cycle);
+            recordHistory(saved, before, null,
+                    "Imported 2027 admissions baseline; official verification is pending.");
+            if (before == null) {
+                created++;
+            } else {
+                updated++;
+            }
+        }
+
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("academicYear", academicYear);
+        summary.put("created", created);
+        summary.put("updated", updated);
+        summary.put("skippedVerified", skippedVerified);
+        summary.put("missingInstitutionCount", missingInstitutions.size());
+        summary.put("missingInstitutions", missingInstitutions);
+        return summary;
+    }
+
+    @Transactional
+    public boolean syncOfficialCycle(Institution institution, int academicYear, LocalDate openingDate,
+                                     LocalDate closingDate, String sourceUrl, String applicationUrl) {
+        if (institution == null || institution.getId() == null) {
+            throw new IllegalArgumentException("A saved institution is required");
+        }
+        if (academicYear < 2020 || academicYear > 2100) {
+            throw new IllegalArgumentException("Academic year must be between 2020 and 2100");
+        }
+        validateUrl(sourceUrl, "Official source URL");
+        validateUrl(applicationUrl, "Application URL");
+
+        InstitutionApplicationCycle key = new InstitutionApplicationCycle();
+        key.setInstitution(institution);
+        key.setAcademicYear(academicYear);
+        key.setIntake(INTAKE_MAIN);
+        key.setScopeKey(scopeKey(key));
+        InstitutionApplicationCycle existing = cycleRepository.findByScopeKey(key.getScopeKey()).orElse(null);
+        Snapshot before = existing == null ? null : new Snapshot(existing);
+        InstitutionApplicationCycle cycle = existing == null ? key : existing;
+        Instant now = clock.instant();
+        LocalDate effectiveOpeningDate = openingDate != null ? openingDate : cycle.getOpeningDate();
+        if (effectiveOpeningDate != null && closingDate != null && closingDate.isBefore(effectiveOpeningDate)) {
+            throw new IllegalArgumentException("The discovered closing date conflicts with the existing opening date");
+        }
+        boolean changed = existing == null
+                || !Objects.equals(cycle.getOpeningDate(), effectiveOpeningDate)
+                || !Objects.equals(cycle.getClosingDate(), closingDate)
+                || !Objects.equals(cycle.getSourceUrl(), sourceUrl)
+                || !Objects.equals(cycle.getDateClassification(), DateClassification.VERIFIED)
+                || !Objects.equals(cycle.getVerificationStatus(), VerificationStatus.VERIFIED);
+
+        cycle.setOpeningDate(effectiveOpeningDate);
+        cycle.setClosingDate(closingDate);
+        cycle.setSourceUrl(trimToNull(sourceUrl));
+        if (hasText(applicationUrl)) {
+            cycle.setApplicationUrl(applicationUrl.trim());
+        }
+        cycle.setDateClassification(DateClassification.VERIFIED);
+        cycle.setVerificationStatus(VerificationStatus.VERIFIED);
+        cycle.setLastCheckedAt(now);
+        cycle.setLastUpdatedAt(changed ? now : cycle.getLastUpdatedAt());
+        if (existing == null) {
+            cycle.setCreatedAt(now);
+        }
+        validateDates(cycle);
+
+        InstitutionApplicationCycle saved = cycleRepository.save(cycle);
+        if (changed) {
+            recordHistory(saved, before, null,
+                    "Dates confirmed from the official source for academic year " + academicYear + ".");
+        }
+        syncLegacyIfGeneral(saved);
+        if (before != null) {
+            notifyDeadlineChange(saved, before);
+        }
+        return changed;
+    }
+
     /**
      * Copies existing flat institution and course dates into cycle records when an
      * institution has no cycles yet. Existing data is kept as read fallback.
@@ -386,7 +532,8 @@ public class ApplicationCycleService {
             try {
                 cycle.setDateClassification(DateClassification.valueOf(classification));
             } catch (IllegalArgumentException exception) {
-                throw new IllegalArgumentException("Date classification must be VERIFIED, EXPECTED or HISTORICAL");
+                throw new IllegalArgumentException(
+                        "Date classification must be VERIFIED, EXPECTED, HISTORICAL or UNVERIFIED");
             }
         }
         if (cycle.getDateClassification() == null) {
