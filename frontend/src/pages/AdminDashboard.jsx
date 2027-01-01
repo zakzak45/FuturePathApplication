@@ -6,7 +6,6 @@ import { saveBlobAsFile } from '../utils/downloadFile';
 import { clearSession, getStoredUser, hasValidSession } from '../utils/auth';
 import usePageMeta from '../utils/usePageMeta';
 import ConfirmDialog from '../components/ConfirmDialog';
-import AdminAdmissionsPanel from '../components/AdminAdmissionsPanel';
 
 const AdminDashboard = () => {
   const navigate = useNavigate();
@@ -23,7 +22,6 @@ const AdminDashboard = () => {
   const [adminNotes, setAdminNotes] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [activeTab, setActiveTab] = useState('REQUESTS');
   usePageMeta('Admin dashboard | FuturePath Applications', 'FuturePath staff dashboard.', { noindex: true });
 
   useEffect(() => {
@@ -106,16 +104,6 @@ const AdminDashboard = () => {
     }
   };
 
-  const handlePaymentToggle = async (requestId, currentStatus) => {
-    try {
-      await applicationRequestAPI.updatePayment(requestId, !currentStatus);
-      fetchRequests();
-      setNotice('Payment status updated.');
-    } catch (error) {
-      setError(error.response?.data?.message || 'Could not update payment status.');
-    }
-  };
-
   const handleDocumentToggle = async (requestId, currentStatus) => {
     try {
       await applicationRequestAPI.updateDocuments(requestId, !currentStatus);
@@ -181,7 +169,6 @@ const AdminDashboard = () => {
   const filteredRequests = requests.filter((req) => {
     if (filter === 'ALL') return true;
     if (filter === 'MY_REQUESTS') return req.adminAssigned === user.name;
-    if (filter === 'PENDING_PAYMENT') return !req.paymentReceived;
     return req.status === filter;
   });
 
@@ -189,14 +176,12 @@ const AdminDashboard = () => {
     total: requests.length,
     pending: requests.filter(r => r.status === 'PENDING').length,
     inProgress: requests.filter(r => r.status === 'IN_PROGRESS').length,
-    pendingPayment: requests.filter(r => !r.paymentReceived).length,
   };
 
   const getStatusColor = (status) => {
     const colors = {
       PENDING: 'badge badge-pending',
       DOCUMENTS_REQUIRED: 'badge bg-orange-900 text-orange-200',
-      PAYMENT_PENDING: 'badge bg-yellow-900 text-yellow-200',
       IN_PROGRESS: 'badge bg-blue-900 text-blue-200',
       SUBMITTED: 'badge bg-purple-900 text-purple-200',
       COMPLETED: 'badge badge-completed',
@@ -239,31 +224,8 @@ const AdminDashboard = () => {
         {error && <div role="alert" className="mb-5 rounded-lg border border-red-500/40 bg-red-950/50 px-4 py-3 text-sm text-red-200">{error}</div>}
         {notice && <div role="status" className="mb-5 rounded-lg border border-green-500/40 bg-green-950/40 px-4 py-3 text-sm text-green-200">{notice}</div>}
 
-        <div className="mb-6 flex flex-wrap gap-2" role="tablist" aria-label="Admin sections">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'REQUESTS'}
-            onClick={() => setActiveTab('REQUESTS')}
-            className={`rounded-lg px-4 py-2 text-sm font-medium ${activeTab === 'REQUESTS' ? 'bg-primary-blue text-white' : 'border border-white/10 text-gray-300 hover:bg-white/10'}`}
-          >
-            Student requests
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'ADMISSIONS'}
-            onClick={() => setActiveTab('ADMISSIONS')}
-            className={`rounded-lg px-4 py-2 text-sm font-medium ${activeTab === 'ADMISSIONS' ? 'bg-primary-blue text-white' : 'border border-white/10 text-gray-300 hover:bg-white/10'}`}
-          >
-            Institutions and application dates
-          </button>
-        </div>
-
-        {activeTab === 'ADMISSIONS' ? <AdminAdmissionsPanel /> : (<>
-
         {/* Stats */}
-        <div className="grid md:grid-cols-4 gap-4 mb-8">
+        <div className="grid md:grid-cols-3 gap-4 mb-8">
           <div className="card">
             <p className="text-gray-400 text-sm">Total Requests</p>
             <p className="text-3xl font-bold text-primary-blue">{stats.total}</p>
@@ -275,10 +237,6 @@ const AdminDashboard = () => {
           <div className="card">
             <p className="text-gray-400 text-sm">In Progress</p>
             <p className="text-3xl font-bold text-blue-500">{stats.inProgress}</p>
-          </div>
-          <div className="card">
-            <p className="text-gray-400 text-sm">Pending Payment</p>
-            <p className="text-3xl font-bold text-orange-500">{stats.pendingPayment}</p>
           </div>
         </div>
 
@@ -416,16 +374,6 @@ const AdminDashboard = () => {
             In Progress
           </button>
           <button
-            onClick={() => setFilter('PENDING_PAYMENT')}
-            className={`px-4 py-2 rounded-lg transition-colors ${
-              filter === 'PENDING_PAYMENT'
-                ? 'bg-primary-blue text-white'
-                : 'bg-dark-accent text-gray-300 hover:bg-dark-accent/80'
-            }`}
-          >
-            Pending Payment
-          </button>
-          <button
             onClick={() => setFilter('MY_REQUESTS')}
             className={`px-4 py-2 rounded-lg transition-colors ${
               filter === 'MY_REQUESTS'
@@ -446,7 +394,6 @@ const AdminDashboard = () => {
                 <th className="text-left p-4">Student</th>
                 <th className="text-left p-4">Service</th>
                 <th className="text-left p-4">Status</th>
-                <th className="text-left p-4">Payment</th>
                 <th className="text-left p-4">Docs</th>
                 <th className="text-left p-4">Assigned</th>
                 <th className="text-left p-4">Actions</th>
@@ -472,18 +419,6 @@ const AdminDashboard = () => {
                     <span className={getStatusColor(request.status)}>
                       {request.status.replace('_', ' ')}
                     </span>
-                  </td>
-                  <td className="p-4">
-                    <button
-                      onClick={() => handlePaymentToggle(request.id, request.paymentReceived)}
-                      className={`text-sm px-3 py-1 rounded-full ${
-                        request.paymentReceived
-                          ? 'bg-green-900 text-green-200'
-                          : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
-                      }`}
-                    >
-                      {request.paymentReceived ? '✓ Paid' : '⏳ Pending'}
-                    </button>
                   </td>
                   <td className="p-4">
                     <button
@@ -539,7 +474,7 @@ const AdminDashboard = () => {
                 <h2 className="text-2xl font-bold">{selectedRequest.institutionName || 'NSFAS guidance'}</h2>
                 <p className="text-gray-400">Ref: {selectedRequest.referenceNumber}</p>
                 <p className="mt-1 text-sm text-primary-blue">
-                  {selectedRequest.serviceType?.replaceAll('_', ' ')} · Assistance fee R{selectedRequest.assistanceFee}
+                  {selectedRequest.serviceType?.replaceAll('_', ' ')}
                 </p>
               </div>
               <button
@@ -608,10 +543,7 @@ const AdminDashboard = () => {
               </div>}
 
               {(selectedRequest.institutionPreferences?.length > 0
-                || selectedRequest.coursePreferences?.length > 0
-                || selectedRequest.bursaryPreferences?.length > 0
-                || selectedRequest.subjectMarks?.length > 0
-                || selectedRequest.otherBursaries) && (
+                || selectedRequest.coursePreferences?.length > 0) && (
                 <div>
                   <h3 className="font-semibold mb-3">Application preferences</h3>
                   <div className="bg-dark-accent p-4 rounded-lg space-y-3 text-sm">
@@ -619,19 +551,7 @@ const AdminDashboard = () => {
                       <PreferenceDetail label="Universities / colleges" values={selectedRequest.institutionPreferences} />
                     )}
                     {selectedRequest.coursePreferences?.length > 0 && (
-                      <PreferenceDetail label="Catalog courses" values={selectedRequest.coursePreferences} />
-                    )}
-                    {(selectedRequest.bursaryPreferences?.length > 0 || selectedRequest.otherBursaries) && (
-                      <PreferenceDetail
-                        label="Other bursaries (excluding NSFAS)"
-                        values={[...(selectedRequest.bursaryPreferences || []), selectedRequest.otherBursaries].filter(Boolean)}
-                      />
-                    )}
-                    {selectedRequest.subjectMarks?.length > 0 && (
-                      <PreferenceDetail
-                        label="Subject marks supplied"
-                        values={selectedRequest.subjectMarks.map((subject) => `${subject.subjectName}: ${subject.mark}%${subject.lifeOrientation ? ' (LO)' : ''}`)}
-                      />
+                      <PreferenceDetail label="Courses" values={selectedRequest.coursePreferences} />
                     )}
                   </div>
                 </div>
@@ -681,12 +601,6 @@ const AdminDashboard = () => {
                     Request Documents
                   </button>
                   <button
-                    onClick={() => handleStatusChange(selectedRequest.id, 'PAYMENT_PENDING')}
-                    className="btn-secondary text-sm"
-                  >
-                    Request Payment
-                  </button>
-                  <button
                     onClick={() => handleStatusChange(selectedRequest.id, 'IN_PROGRESS')}
                     className="btn-secondary text-sm"
                   >
@@ -716,7 +630,6 @@ const AdminDashboard = () => {
           </div>
         </div>
       )}
-        </>)}
       </div>
       <ConfirmDialog
         open={Boolean(pendingDelete)}

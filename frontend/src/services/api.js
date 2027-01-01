@@ -83,9 +83,6 @@ export const applicationRequestAPI = {
   }),
   sendStudentUpdate: (id, message) => api.patch(`/application-requests/${id}/message`, { message }),
   assignAdmin: (id, adminName) => api.patch(`/application-requests/${id}/assign-admin`, { adminName }),
-  updatePayment: (id, received) => api.patch(`/application-requests/${id}/payment`, null, {
-    params: { received },
-  }),
   updateDocuments: (id, uploaded) => api.patch(`/application-requests/${id}/documents`, null, {
     params: { uploaded },
   }),
@@ -93,75 +90,16 @@ export const applicationRequestAPI = {
 
 export const institutionAPI = {
   getAll: () => api.get('/institutions'),
-  getByType: (type) => api.get(`/institutions/type/${type}`),
-  getAvailable: (studentId) => api.get('/institutions/available', {
-    params: studentId ? { studentId } : {},
-  }),
-  getUpcoming: (studentId) => api.get('/institutions/upcoming', {
-    params: studentId ? { studentId } : {},
-  }),
-  getOpportunities: (params) => api.get('/institutions/opportunities', { params }),
-  getApplications: (id) => api.get(`/institutions/${id}/applications`),
-  create: (data) => api.post('/institutions', data),
-  update: (id, data) => api.put(`/institutions/${id}`, data),
-};
-
-export const followAPI = {
-  getAll: () => api.get('/me/follows'),
-  follow: (data) => api.post('/me/follows', data),
-  update: (institutionId, data) => api.put(`/me/follows/${institutionId}`, data),
-  unfollow: (institutionId) => api.delete(`/me/follows/${institutionId}`),
-  notifications: () => api.get('/me/notifications'),
-};
-
-export const unsubscribeAPI = {
-  preview: (token) => api.get('/notifications/unsubscribe', { params: { token } }),
-  confirm: (token) => api.post('/notifications/unsubscribe', { token }),
 };
 
 export const courseAPI = {
   getAll: () => api.get('/courses'),
-  create: (data) => api.post('/courses', data),
-  update: (id, data) => api.put(`/courses/${id}`, data),
-  delete: (id) => api.delete(`/courses/${id}`),
-};
-
-export const paymentAPI = {
-  createCheckout: (requestId) => api.post(`/payments/checkout/${requestId}`),
+  getByInstitution: (institutionId) => api.get(`/courses/institution/${institutionId}`),
 };
 
 export const adminStudentAPI = {
   getAll: () => api.get('/admin/students'),
   delete: (id) => api.delete(`/admin/students/${id}`),
-};
-
-export const adminAdmissionsAPI = {
-  getOpportunities: () => api.get('/admin/admissions/opportunities'),
-  getHistory: (institutionId) => api.get('/admin/admissions/history', {
-    params: institutionId ? { institutionId } : {},
-  }),
-  sync: (academicYear) => api.post('/admin/admissions/sync', null, {
-    params: academicYear ? { academicYear } : {},
-  }),
-  import2027Calendar: (entries) => api.post('/admin/admissions/calendar/2027/import', entries),
-  getCycles: (institutionId) => api.get('/admin/admissions/cycles', { params: { institutionId } }),
-  createCycle: (institutionId, data) => api.post(`/admin/admissions/institutions/${institutionId}/cycles`, data),
-  updateCycle: (id, data) => api.put(`/admin/admissions/cycles/${id}`, data),
-  verifyCycle: (id, data) => api.post(`/admin/admissions/cycles/${id}/verify`, data || {}),
-  correctCycle: (id, data) => api.post(`/admin/admissions/cycles/${id}/correct`, data),
-  unverifyCycle: (id, reason) => api.post(`/admin/admissions/cycles/${id}/unverify`, { reason }),
-  getCycleHistory: (id) => api.get(`/admin/admissions/cycles/${id}/history`),
-  getVerificationLog: (institutionId) => api.get('/admin/admissions/verification-log', {
-    params: institutionId ? { institutionId } : {},
-  }),
-  adminInstitutions: () => api.get('/admin/institutions'),
-  importRegistry: () => api.post('/admin/institutions/import-registry'),
-};
-
-export const bursaryAPI = {
-  getAll: () => api.get('/bursaries'),
-  create: (data) => api.post('/bursaries', data),
-  delete: (id) => api.delete(`/bursaries/${id}`),
 };
 
 export default api;

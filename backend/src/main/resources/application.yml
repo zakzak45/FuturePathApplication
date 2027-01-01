@@ -93,14 +93,4 @@ app:
   demo:
     admin-email: ${FUTUREPATH_DEMO_ADMIN_EMAIL:}
     admin-password: ${FUTUREPATH_DEMO_ADMIN_PASSWORD:}
-  pricing:
-    university: 50
-    tvet: 40
-    nsfas: 40
-    cao: 60
-
-stripe:
-  secret-key: ${STRIPE_SECRET_KEY:}
-  webhook-secret: ${STRIPE_WEBHOOK_SECRET:}
-
 # Public auth endpoints are rate limited per client IP in RateLimitFilter.

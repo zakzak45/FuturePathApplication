@@ -44,7 +44,6 @@ Backend (Heroku):
 - `SPRING_PROFILES_ACTIVE=prod`
 - `CORS_ALLOWED_ORIGINS`, `FRONTEND_URL`
 - `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `MAIL_FROM_NAME`, `MAIL_SMTP_*`, `EMAIL_VERIFICATION_TTL_HOURS`
-- `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`
 - `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `SENTRY_TRACES_SAMPLE_RATE`, `SENTRY_PROFILE_SAMPLE_RATE`
 - `FUTUREPATH_DEMO_ADMIN_EMAIL`, `FUTUREPATH_DEMO_ADMIN_PASSWORD` (optional initial admin)
 - `FLYWAY_ENABLED=true` (default in prod profile)
@@ -60,4 +59,4 @@ To activate later:
 1. Confirm the existing workflows match the stages above and that secrets are added.
 2. Add a separate deploy job with `needs: [backend, frontend]` and a protected environment.
 3. Connect Heroku and Render credentials.
-4. Confirm database migrations run with `SPRING_PROFILES_ACTIVE=prod` and a backup exists.
+4. Before deploying pending Flyway V6, verify a restorable production backup and obtain explicit approval for its destructive schema/data changes.

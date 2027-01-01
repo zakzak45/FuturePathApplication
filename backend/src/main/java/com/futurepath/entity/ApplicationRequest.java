@@ -7,15 +7,13 @@ import lombok.Setter;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
-import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
 @Entity
 @Table(name = "application_requests", indexes = {
         @Index(name = "idx_application_requests_student", columnList = "student_id"),
-        @Index(name = "idx_application_requests_status", columnList = "status"),
-        @Index(name = "idx_application_requests_payment", columnList = "payment_received")
+        @Index(name = "idx_application_requests_status", columnList = "status")
 })
 @Getter
 @Setter
@@ -49,20 +47,6 @@ public class ApplicationRequest {
             inverseJoinColumns = @JoinColumn(name = "course_id"))
     private List<InstitutionCourse> coursePreferences = new ArrayList<>();
 
-    @ManyToMany
-    @JoinTable(
-            name = "application_request_bursaries",
-            joinColumns = @JoinColumn(name = "request_id"),
-            inverseJoinColumns = @JoinColumn(name = "bursary_id"))
-    private List<Bursary> bursaryPreferences = new ArrayList<>();
-
-    @ElementCollection
-    @CollectionTable(name = "application_request_subject_marks", joinColumns = @JoinColumn(name = "request_id"))
-    private List<StudentSubjectMark> subjectMarks = new ArrayList<>();
-
-    @Column(name = "other_bursaries", length = 1000)
-    private String otherBursaries;
-
     @Enumerated(EnumType.STRING)
     @Column(name = "service_type", nullable = false)
     private ServiceType serviceType = ServiceType.UNIVERSITY_APPLICATION;
@@ -70,9 +54,6 @@ public class ApplicationRequest {
     @Column(name = "target_institution")
     private String targetInstitution;
 
-    @Column(name = "assistance_fee", nullable = false)
-    private BigDecimal assistanceFee = BigDecimal.ZERO;
-    
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private RequestStatus status = RequestStatus.PENDING;
@@ -94,12 +75,6 @@ public class ApplicationRequest {
     
     @Column(name = "documents_uploaded")
     private Boolean documentsUploaded = false;
-    
-    @Column(name = "payment_received")
-    private Boolean paymentReceived = false;
-
-    @Column(name = "stripe_session_id", length = 255)
-    private String stripeSessionId;
     
     @Column(name = "admin_assigned")
     private String adminAssigned;
@@ -143,7 +118,6 @@ public class ApplicationRequest {
     public enum RequestStatus {
         PENDING,              // Student submitted, waiting for admin review
         DOCUMENTS_REQUIRED,   // Admin needs more documents
-        PAYMENT_PENDING,      // Waiting for payment
         IN_PROGRESS,          // Admin is working on it
         SUBMITTED,            // Submitted to university
         COMPLETED,            // Application successful
