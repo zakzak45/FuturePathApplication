@@ -19,6 +19,17 @@ describe('validation', () => {
     expect(isValidSaId('123')).toBe(false);
   });
 
+  it('requires a first name and surname before registration', () => {
+    expect(validateRegistration({
+      fullName: 'Student',
+      identityDocumentType: 'PASSPORT',
+      idNumber: 'P123456',
+      phoneNumber: '0821234567',
+      guardianPhone: '',
+      password: 'valid-password',
+    })).toBe('Enter your first name and surname.');
+  });
+
   it('returns an error when registration data is incomplete', () => {
     expect(validateRegistration({
       fullName: '',

@@ -44,6 +44,7 @@ export const isValidSaId = (value) => {
 
 export const validateRegistration = (form) => {
   if (!form.fullName.trim()) return 'Enter your full legal name.';
+  if (form.fullName.trim().split(/\s+/).length < 2) return 'Enter your first name and surname.';
   if (form.identityDocumentType === 'PASSPORT') {
     if (!PASSPORT_PATTERN.test(form.idNumber.trim().toUpperCase())) {
       return 'Enter a valid passport number (6 to 20 letters or numbers).';

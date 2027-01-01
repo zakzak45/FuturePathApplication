@@ -41,6 +41,8 @@ public class EmailService {
     private final String fromName;
     private final String frontendUrl;
     private final Environment environment;
+    @Value("${app.email-verification.expose-link-in-dev:false}")
+    private boolean exposeVerificationLinkInDevelopment;
     private boolean emailConfigured = false;
 
     public EmailService(
@@ -78,6 +80,10 @@ public class EmailService {
 
     public boolean isEmailConfigured() {
         return emailConfigured;
+    }
+
+    public boolean shouldExposeLocalVerificationLink() {
+        return exposeVerificationLinkInDevelopment && !emailConfigured && !isProduction();
     }
 
     private boolean isProduction() {

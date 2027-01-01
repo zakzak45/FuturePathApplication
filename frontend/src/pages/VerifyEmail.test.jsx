@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { StrictMode } from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import VerifyEmail from './VerifyEmail';
@@ -13,9 +14,11 @@ vi.mock('../services/api', () => ({
 import { authAPI } from '../services/api';
 
 const renderPage = (url = '/verify-email') => render(
-  <MemoryRouter initialEntries={[url]}>
-    <VerifyEmail />
-  </MemoryRouter>,
+  <StrictMode>
+    <MemoryRouter initialEntries={[url]}>
+      <VerifyEmail />
+    </MemoryRouter>
+  </StrictMode>,
 );
 
 describe('VerifyEmail', () => {
@@ -29,6 +32,7 @@ describe('VerifyEmail', () => {
     renderPage('/verify-email?token=abc123');
 
     await waitFor(() => expect(authAPI.verifyEmail).toHaveBeenCalledWith('abc123'));
+    expect(authAPI.verifyEmail).toHaveBeenCalledTimes(1);
     expect(await screen.findByText(/your email address is verified/i)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /^sign in$/i })).toBeInTheDocument();
   });

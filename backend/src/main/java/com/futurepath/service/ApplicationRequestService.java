@@ -94,10 +94,6 @@ public class ApplicationRequestService {
             throw new IllegalArgumentException("Complete your name, identity document, email, and cellphone details before requesting assistance");
         }
         
-        if (dto.getServiceType() != ApplicationRequest.ServiceType.NSFAS_GUIDANCE
-                && (dto.getCourseChoice1() == null || dto.getCourseChoice1().isBlank())) {
-            throw new IllegalArgumentException("A first course or study choice is required");
-        }
         if (dto.getOtherBursaries() != null && dto.getOtherBursaries().length() > 1000) {
             throw new IllegalArgumentException("Other bursary preferences must be 1000 characters or fewer");
         }
@@ -217,10 +213,13 @@ public class ApplicationRequestService {
 
         Institution institution = institutionRepository.findById(dto.getInstitutionId())
                 .orElseThrow(() -> new ResourceNotFoundException("Institution", "id", dto.getInstitutionId()));
-        Institution.InstitutionType expectedType = serviceType == ApplicationRequest.ServiceType.CAO_APPLICATION
-                ? Institution.InstitutionType.CAO
-                : Institution.InstitutionType.UNIVERSITY;
-        if (institution.getType() != expectedType) {
+        boolean supportedType = serviceType == ApplicationRequest.ServiceType.CAO_APPLICATION
+                ? institution.getType() == Institution.InstitutionType.CAO
+                : switch (institution.getType()) {
+                    case UNIVERSITY, UNIVERSITY_OF_TECHNOLOGY, PRIVATE_HIGHER_EDUCATION_INSTITUTION -> true;
+                    default -> false;
+                };
+        if (!supportedType) {
             throw new IllegalArgumentException("The selected institution does not match the requested service");
         }
         return institution;

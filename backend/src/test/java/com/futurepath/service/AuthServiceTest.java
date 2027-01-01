@@ -16,6 +16,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.Optional;
 
@@ -143,6 +144,7 @@ class AuthServiceTest {
 
     @Test
     void registersUnverifiedStudentsAndSendsAVerificationEmailWithoutASession() {
+        ReflectionTestUtils.setField(fakeEmailService, "exposeVerificationLinkInDevelopment", true);
         when(passwordEncoder.encode("new-password")).thenReturn(ENCODED_PASSWORD);
         when(userRepository.findByEmailIgnoreCase("new@example.com")).thenReturn(Optional.empty());
         when(studentRepository.existsByEmailIgnoreCase("new@example.com")).thenReturn(false);
@@ -168,6 +170,8 @@ class AuthServiceTest {
         assertNotNull(response);
         assertNull(response.getAccessToken());
         assertEquals(true, response.isVerificationRequired());
+        assertTrue(response.getDevelopmentVerificationUrl().startsWith(
+                "https://futurepath.test/verify-email?token="));
         verify(userRepository).save(org.mockito.ArgumentMatchers.argThat(
                 user -> ENCODED_PASSWORD.equals(user.getPassword())
                         && Boolean.FALSE.equals(user.getEmailVerified())));
@@ -175,6 +179,21 @@ class AuthServiceTest {
         verify(emailVerificationTokenRepository).save(any(com.futurepath.entity.EmailVerificationToken.class));
         assertEquals(1, fakeEmailService.sentKinds.size());
         assertEquals("verification", fakeEmailService.sentKinds.get(0));
+    }
+
+    @Test
+    void rejectsRegistrationWithoutASurnameBeforeSavingAnyRecords() {
+        RegistrationRequestDTO request = new RegistrationRequestDTO();
+        request.setFullName("Student");
+        request.setPassword("new-password");
+
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class,
+                () -> authService.registerStudent(request));
+
+        assertEquals("Enter your first name and surname.", exception.getMessage());
+        verify(studentRepository, never()).save(any());
+        verify(userRepository, never()).save(any());
     }
 
     @Test

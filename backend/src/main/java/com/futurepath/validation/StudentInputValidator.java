@@ -19,6 +19,14 @@ public final class StudentInputValidator {
     private StudentInputValidator() {
     }
 
+    public static String normalizeFullName(String rawName) {
+        String fullName = rawName == null ? "" : rawName.trim().replaceAll("\\s+", " ");
+        if (fullName.isEmpty() || !fullName.contains(" ")) {
+            throw new IllegalArgumentException("Enter your first name and surname.");
+        }
+        return fullName;
+    }
+
     /**
      * Accepts 0XXXXXXXXX, +27XXXXXXXXX or 27XXXXXXXXX and returns the local 10-digit format.
      */

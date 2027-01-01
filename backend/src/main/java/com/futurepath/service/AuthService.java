@@ -114,6 +114,7 @@ public class AuthService {
 
     @Transactional
     public AuthResponseDTO registerStudent(RegistrationRequestDTO request) {
+        String fullName = StudentInputValidator.normalizeFullName(request.getFullName());
         StudentInputValidator.validatePassword(request.getPassword());
         String idNumber = StudentInputValidator.validateIdentityNumber(
                 request.getIdentityDocumentType(), request.getIdNumber());
@@ -128,11 +129,13 @@ public class AuthService {
         // Existing unverified accounts receive a fresh verification link instead.
         var existingUser = userRepository.findByEmailIgnoreCase(email);
         if (existingUser.isPresent() || studentRepository.existsByEmailIgnoreCase(email)) {
-            existingUser
+            String developmentVerificationUrl = existingUser
                     .filter(existing -> Boolean.TRUE.equals(existing.getIsActive())
                             && !Boolean.TRUE.equals(existing.getEmailVerified()))
-                    .ifPresent(existing -> emailVerificationService.issueVerification(existing, true));
-            return AuthResponseDTO.verificationPending(email, GENERIC_REGISTRATION_MESSAGE);
+                    .map(existing -> emailVerificationService.issueVerification(existing, true))
+                    .orElse(null);
+            return AuthResponseDTO.verificationPending(
+                    email, GENERIC_REGISTRATION_MESSAGE, developmentVerificationUrl);
         }
         if (studentRepository.existsByIdNumber(idNumber)) {
             throw new ApiException(
@@ -141,7 +144,7 @@ public class AuthService {
                     "An account already exists with this ID or passport number.");
         }
 
-        String[] nameParts = request.getFullName().trim().split("\\s+", 2);
+        String[] nameParts = fullName.split("\\s+", 2);
         Student student = new Student();
         student.setFirstName(nameParts[0]);
         student.setLastName(nameParts.length > 1 ? nameParts[1] : "");
@@ -160,14 +163,15 @@ public class AuthService {
         User user = new User();
         user.setEmail(email);
         user.setPassword(passwordEncoder.encode(request.getPassword()));
-        user.setName(request.getFullName().trim());
+        user.setName(fullName);
         user.setRole(User.UserRole.STUDENT);
         user.setIsActive(true);
         user.setEmailVerified(false);
         User savedUser = userRepository.save(user);
 
-        emailVerificationService.issueVerification(savedUser, false);
-        return AuthResponseDTO.verificationPending(email, GENERIC_REGISTRATION_MESSAGE);
+        String developmentVerificationUrl = emailVerificationService.issueVerification(savedUser, false);
+        return AuthResponseDTO.verificationPending(
+                email, GENERIC_REGISTRATION_MESSAGE, developmentVerificationUrl);
     }
 
     public void logout(String accessToken) {
@@ -247,6 +251,7 @@ public class AuthService {
                 session.accessToken(),
                 session.expiresAt(),
                 false,
+                null,
                 null
         );
     }

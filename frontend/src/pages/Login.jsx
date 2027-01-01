@@ -68,7 +68,11 @@ const Login = () => {
       if (!user.accessToken) {
         // Registration now requires email verification before the account can sign in.
         if (!isLogin && (user.verificationRequired || user.message)) {
-          setPendingVerification({ email: formData.email.trim(), message: user.message });
+          setPendingVerification({
+            email: formData.email.trim(),
+            message: user.message,
+            developmentVerificationUrl: user.developmentVerificationUrl,
+          });
           setResendMessage('');
           setResendError('');
           return;
@@ -107,6 +111,10 @@ const Login = () => {
     try {
       const { data } = await authAPI.resendVerification(pendingVerification.email.trim());
       setResendMessage(data?.message || 'If an unverified account exists for that email, we sent a new verification link.');
+      setPendingVerification((current) => ({
+        ...current,
+        developmentVerificationUrl: data?.developmentVerificationUrl || null,
+      }));
     } catch (requestError) {
       setResendError(getAuthErrorMessage(requestError, 'register'));
     } finally {
@@ -130,7 +138,7 @@ const Login = () => {
             <p className="mt-2 text-sm text-gray-400">
               {isLogin
                 ? 'Students and admins use this form. Your account role opens the matching portal.'
-                : 'We will email you a verification link. Your profile details are used when you submit a request.'}
+                : 'Your account must be verified before you can sign in. After you submit a valid registration, follow the activation instructions shown here or sent by email.'}
             </p>
           </div>
 
@@ -145,12 +153,26 @@ const Login = () => {
               <div role="status" className="flex items-start gap-3 rounded-lg border border-blue-400/40 bg-blue-950/40 px-4 py-3 text-sm text-blue-100">
                 <Mail size={18} className="mt-0.5 shrink-0 text-blue-300" aria-hidden="true" />
                 <div>
-                  <p className="font-semibold text-white">Check your email to activate your account</p>
+                  <p className="font-semibold text-white">
+                    {pendingVerification.developmentVerificationUrl
+                      ? 'Activate your account'
+                      : 'Check your email to activate your account'}
+                  </p>
                   <p className="mt-1 leading-6">
-                    {pendingVerification.message || 'We sent a verification link. Open it to activate your account, then sign in.'}
+                    {pendingVerification.developmentVerificationUrl
+                      ? 'Email is not configured in this local run. Use the development link below to activate your account.'
+                      : pendingVerification.message || 'We sent a verification link. Open it to activate your account, then sign in.'}
                   </p>
                 </div>
               </div>
+              {pendingVerification.developmentVerificationUrl && (
+                <a
+                  href={pendingVerification.developmentVerificationUrl}
+                  className="btn-primary flex w-full items-center justify-center text-sm"
+                >
+                  Activate account (local development)
+                </a>
+              )}
               {resendError && (
                 <div role="alert" className="rounded-lg border border-red-500/40 bg-red-950/50 px-4 py-3 text-sm text-red-200">{resendError}</div>
               )}

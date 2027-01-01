@@ -16,25 +16,25 @@ const VerifyEmail = () => {
   const [resendLoading, setResendLoading] = useState(false);
   const [resendMessage, setResendMessage] = useState('');
   const [resendError, setResendError] = useState('');
-  const attemptedRef = useRef(false);
+  const attemptedTokenRef = useRef('');
 
   useEffect(() => {
-    if (!token || attemptedRef.current) return;
-    attemptedRef.current = true;
-    let active = true;
+    if (!token || attemptedTokenRef.current === token) return;
+    attemptedTokenRef.current = token;
+    setState('checking');
+    setMessage('');
     (async () => {
       try {
         const { data } = await authAPI.verifyEmail(token);
-        if (!active) return;
+        if (attemptedTokenRef.current !== token) return;
         setMessage(data?.message || 'Your email address is verified. You can now sign in.');
         setState('success');
       } catch (error) {
-        if (!active) return;
+        if (attemptedTokenRef.current !== token) return;
         setMessage(getAuthErrorMessage(error, 'verify'));
         setState('error');
       }
     })();
-    return () => { active = false; };
   }, [token]);
 
   const handleResend = async (event) => {

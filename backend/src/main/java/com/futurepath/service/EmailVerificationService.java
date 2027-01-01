@@ -52,10 +52,10 @@ public class EmailVerificationService {
 
     /**
      * Replaces any earlier token for the user, stores the new hash and emails the raw token.
-     * The email is sent asynchronously by EmailService.
+     * Returns the URL only when the explicit local-development fallback is enabled.
      */
     @Transactional
-    public void issueVerification(User user, boolean resend) {
+    public String issueVerification(User user, boolean resend) {
         tokenRepository.deleteAllByUserId(user.getId());
         LocalDateTime now = LocalDateTime.now();
         byte[] randomBytes = new byte[TOKEN_BYTES];
@@ -75,6 +75,7 @@ public class EmailVerificationService {
         } else {
             emailService.sendVerificationEmail(user.getEmail(), user.getName(), url);
         }
+        return emailService.shouldExposeLocalVerificationLink() ? url : null;
     }
 
     @Transactional
@@ -129,18 +130,18 @@ public class EmailVerificationService {
      * prevent account enumeration. Only unverified existing accounts receive mail.
      */
     @Transactional
-    public void resendVerification(String rawEmail) {
+    public String resendVerification(String rawEmail) {
         if (rawEmail == null || rawEmail.isBlank()) {
-            return;
+            return null;
         }
         String email = rawEmail.trim().toLowerCase(Locale.ROOT);
         Optional<User> user = userRepository.findByEmailIgnoreCase(email);
         if (user.isEmpty()
                 || !Boolean.TRUE.equals(user.get().getIsActive())
                 || Boolean.TRUE.equals(user.get().getEmailVerified())) {
-            return;
+            return null;
         }
-        issueVerification(user.get(), true);
+        return issueVerification(user.get(), true);
     }
 
     @Scheduled(fixedDelay = 3_600_000L)

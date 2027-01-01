@@ -70,9 +70,14 @@ public class AuthController {
     @PostMapping("/resend-verification")
     public ResponseEntity<Map<String, String>> resendVerification(
             @Valid @RequestBody ResendVerificationRequestDTO request) {
-        emailVerificationService.resendVerification(request.getEmail());
-        return ResponseEntity.ok(Map.of(
-                "message", "If an unverified account exists for that email, we sent a new verification link."));
+        String developmentVerificationUrl = emailVerificationService.resendVerification(request.getEmail());
+        Map<String, String> response = new java.util.HashMap<>();
+        response.put("message",
+                "If an unverified account exists for that email, we sent a new verification link.");
+        if (developmentVerificationUrl != null) {
+            response.put("developmentVerificationUrl", developmentVerificationUrl);
+        }
+        return ResponseEntity.ok(response);
     }
 
     @PostMapping("/logout")

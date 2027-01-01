@@ -12,6 +12,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mock.env.MockEnvironment;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -56,7 +57,7 @@ class EmailVerificationServiceTest {
         user.setEmailVerified(false);
         when(tokenRepository.save(any(EmailVerificationToken.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        service.issueVerification(user, false);
+        assertNull(service.issueVerification(user, false));
 
         ArgumentCaptor<EmailVerificationToken> saved = ArgumentCaptor.forClass(EmailVerificationToken.class);
         verify(tokenRepository).save(saved.capture());
@@ -72,6 +73,32 @@ class EmailVerificationServiceTest {
         assertNotEquals(rawToken, token.getTokenHash());
         assertFalse(token.getTokenHash().contains(rawToken));
         assertEquals("verification", emailService.sentKinds.get(0));
+    }
+
+    @Test
+    void returnsLocalVerificationLinkOnlyWhenExplicitlyEnabledWithoutMailInDevelopment() {
+        User user = user();
+        ReflectionTestUtils.setField(emailService, "exposeVerificationLinkInDevelopment", true);
+        when(tokenRepository.save(any(EmailVerificationToken.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        String link = service.issueVerification(user, false);
+
+        assertNotNull(link);
+        assertTrue(link.startsWith("https://futurepath.test/verify-email?token="));
+    }
+
+    @Test
+    void neverReturnsLocalVerificationLinkInProduction() {
+        MockEnvironment productionEnvironment = new MockEnvironment();
+        productionEnvironment.setActiveProfiles("prod");
+        emailService = new FakeEmailService(productionEnvironment);
+        ReflectionTestUtils.setField(emailService, "exposeVerificationLinkInDevelopment", true);
+        service = new EmailVerificationService(userRepository, tokenRepository, emailService, 24);
+        when(tokenRepository.save(any(EmailVerificationToken.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        assertNull(service.issueVerification(user(), false));
     }
 
     @Test

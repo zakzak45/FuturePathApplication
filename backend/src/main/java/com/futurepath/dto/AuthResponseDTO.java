@@ -18,8 +18,11 @@ public class AuthResponseDTO {
     private LocalDateTime expiresAt;
     private boolean verificationRequired;
     private String message;
+    private String developmentVerificationUrl;
 
-    public static AuthResponseDTO verificationPending(String email, String message) {
-        return new AuthResponseDTO(null, email, null, null, null, null, null, true, message);
+    public static AuthResponseDTO verificationPending(
+            String email, String message, String developmentVerificationUrl) {
+        return new AuthResponseDTO(
+                null, email, null, null, null, null, null, true, message, developmentVerificationUrl);
     }
 }

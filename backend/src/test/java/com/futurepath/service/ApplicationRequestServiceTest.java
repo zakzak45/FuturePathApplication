@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -150,7 +151,6 @@ class ApplicationRequestServiceTest {
         request.setStudentId(7L);
         request.setServiceType(ApplicationRequest.ServiceType.UNIVERSITY_APPLICATION);
         request.setInstitutionId(3L);
-        request.setCourseChoice1("Computer Science");
         request.setInstitutionPreferenceIds(java.util.List.of(3L, 4L));
         request.setCoursePreferenceIds(java.util.List.of(20L));
         request.setBursaryPreferenceIds(java.util.List.of(30L));
@@ -164,6 +164,41 @@ class ApplicationRequestServiceTest {
         assertEquals(java.util.List.of("Future Fund"), created.getBursaryPreferences());
         assertEquals("Community scholarship", created.getOtherBursaries());
         assertEquals(82, created.getSubjectMarks().get(0).getMark());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Institution.InstitutionType.class, names = {
+            "UNIVERSITY", "UNIVERSITY_OF_TECHNOLOGY", "PRIVATE_HIGHER_EDUCATION_INSTITUTION"
+    })
+    void createsUniversityRequestWithoutCourseChoiceForSupportedInstitutionTypes(
+            Institution.InstitutionType institutionType) {
+        Student student = new Student();
+        student.setId(7L);
+        student.setFirstName("Demo");
+        student.setLastName("Student");
+        student.setIdNumber("DEMO-6");
+        student.setEmail("demo@example.com");
+        student.setPhoneNumber("0000000000");
+        when(studentRepository.findById(7L)).thenReturn(Optional.of(student));
+
+        Institution institution = new Institution();
+        institution.setId(3L);
+        institution.setName("Demo Institution");
+        institution.setType(institutionType);
+        when(institutionRepository.findById(3L)).thenReturn(Optional.of(institution));
+        when(requestRepository.save(any(ApplicationRequest.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        ApplicationRequestDTO request = new ApplicationRequestDTO();
+        request.setStudentId(7L);
+        request.setServiceType(ApplicationRequest.ServiceType.UNIVERSITY_APPLICATION);
+        request.setInstitutionId(3L);
+
+        ApplicationRequestDTO created = service.createRequest(request);
+
+        assertEquals(institutionType, institution.getType());
+        assertNull(created.getCourseChoice1());
+        assertEquals("Demo Institution", created.getInstitutionName());
     }
 
     @Test
