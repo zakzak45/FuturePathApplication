@@ -69,4 +69,4 @@ Links use `FRONTEND_URL`: `/verify-email?token=...` and `/reset-password?token=.
 - Password reset has a 60-second per-account cooldown to limit mail flooding; repeat requests still return the generic response.
 - Development mode without `MAIL_HOST` logs a warning but never logs tokens or links.
 - Production mode without `MAIL_HOST` returns a clear configuration error for password reset requests; verification mail is skipped and logged.
-- SMTP failures never break authentication or payments: authentication, verification and password reset do not depend on Stripe.
+- SMTP failures never break authentication: sign-in, verification and password reset remain available independently of email delivery.

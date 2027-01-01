@@ -14,11 +14,7 @@ public interface ApplicationRequestRepository extends JpaRepository<ApplicationR
     
     List<ApplicationRequest> findByStatus(ApplicationRequest.RequestStatus status);
     
-    List<ApplicationRequest> findByPaymentReceived(Boolean paymentReceived);
-    
     boolean existsByCoursePreferences_Id(Long courseId);
-    
-    boolean existsByBursaryPreferences_Id(Long bursaryId);
     
     List<ApplicationRequest> findByStudentIdOrderByCreatedAtDesc(Long studentId);
 
