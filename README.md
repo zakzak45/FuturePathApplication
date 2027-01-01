@@ -39,7 +39,7 @@ Backend variables are documented in `backend/.env.local.example`. Key ones:
 
 - `DATABASE_URL` – JDBC or provider `postgres://` URL. Auto-normalised to JDBC with SSL for remote hosts.
 - `CORS_ALLOWED_ORIGINS` – comma-separated list of exact allowed frontend origins.
-- `FRONTEND_URL` – base URL used in password reset and verification links.
+- `FRONTEND_URL` – local frontend URL in development; production requires the deployed frontend's public HTTPS origin on the backend host.
 - `MAIL_*` – SMTP and sender identity for verification, reset and update emails.
 - `EMAIL_VERIFICATION_TTL_HOURS` – verification token lifetime in hours (default 24).
 - `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `SENTRY_TRACES_SAMPLE_RATE`, `SENTRY_PROFILE_SAMPLE_RATE` – monitoring. Sentry is off when the DSN is empty.

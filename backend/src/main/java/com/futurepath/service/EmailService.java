@@ -19,6 +19,7 @@ import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
+import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Year;
@@ -50,7 +51,7 @@ public class EmailService {
             @Value("${spring.mail.host:}") String mailHost,
             @Value("${app.mail.from:no-reply@futurepath.co.za}") String fromAddress,
             @Value("${app.mail.from-name:FuturePath Applications}") String fromName,
-            @Value("${app.frontend-url:http://localhost:3000}") String frontendUrl,
+            @Value("${app.frontend-url:}") String frontendUrl,
             Environment environment) {
         this.mailSenderProvider = mailSenderProvider;
         this.mailHost = mailHost;
@@ -62,6 +63,7 @@ public class EmailService {
 
     @PostConstruct
     public void validateEmailConfiguration() {
+        validateProductionFrontendUrl();
         if (mailHost == null || mailHost.isBlank()) {
             log.warn("Email configuration is missing: spring.mail.host (MAIL_HOST) is not set. "
                     + "Verification and reset emails cannot be sent.");
@@ -78,6 +80,45 @@ public class EmailService {
         log.info("Email service is configured and ready to send.");
     }
 
+    private void validateProductionFrontendUrl() {
+        if (!isProduction()) {
+            return;
+        }
+
+        try {
+            URI uri = URI.create(frontendUrl == null ? "" : frontendUrl.trim());
+            String host = uri.getHost();
+            if (!"https".equalsIgnoreCase(uri.getScheme())
+                    || host == null
+                    || host.isBlank()
+                    || uri.getUserInfo() != null
+                    || uri.getQuery() != null
+                    || uri.getFragment() != null
+                    || isLocalHost(host)) {
+                throw invalidProductionFrontendUrl();
+            }
+        } catch (IllegalArgumentException exception) {
+            throw invalidProductionFrontendUrl();
+        }
+    }
+
+    private IllegalStateException invalidProductionFrontendUrl() {
+        return new IllegalStateException(
+                "Set FRONTEND_URL in production to the public HTTPS origin of the deployed frontend "
+                        + "(for example, the Render Static Site URL). Localhost and missing values are not allowed.");
+    }
+
+    private boolean isLocalHost(String host) {
+        String normalizedHost = host.toLowerCase(java.util.Locale.ROOT);
+        return normalizedHost.equals("localhost")
+                || normalizedHost.endsWith(".localhost")
+                || normalizedHost.equals("127.0.0.1")
+                || normalizedHost.equals("::1")
+                || normalizedHost.equals("[::1]")
+                || normalizedHost.equals("0:0:0:0:0:0:0:1")
+                || normalizedHost.equals("0.0.0.0");
+    }
+
     public boolean isEmailConfigured() {
         return emailConfigured;
     }
@@ -91,17 +132,21 @@ public class EmailService {
     }
 
     public String verificationUrl(String rawToken) {
-        return frontendUrl.replaceAll("/+$", "") + "/verify-email?token="
+        return frontendBaseUrl() + "/verify-email?token="
                 + URLEncoder.encode(rawToken, StandardCharsets.UTF_8);
     }
 
     public String verificationPageUrl() {
-        return frontendUrl.replaceAll("/+$", "") + "/verify-email";
+        return frontendBaseUrl() + "/verify-email";
     }
 
     public String passwordResetUrl(String rawToken) {
-        return frontendUrl.replaceAll("/+$", "") + "/reset-password?token="
+        return frontendBaseUrl() + "/reset-password?token="
                 + URLEncoder.encode(rawToken, StandardCharsets.UTF_8);
+    }
+
+    private String frontendBaseUrl() {
+        return frontendUrl.replaceAll("/+$", "");
     }
 
     /**

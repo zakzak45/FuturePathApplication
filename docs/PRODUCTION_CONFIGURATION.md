@@ -26,5 +26,6 @@ This page separates what the code already does from what an operator must do dur
    - No production database was available during this cleanup; the migration has not been executed or validated against production data.
    - After approved migrations, confirm Hibernate validates without altering the schema (`ddl-auto=validate`).
 3. **Frontend links**
-   - Set `FRONTEND_URL` to the public HTTPS frontend origin so verification and reset links point to production pages (`/verify-email`, `/reset-password`).
+   - Set `FRONTEND_URL` on the backend host to the actual public HTTPS frontend origin (for Render, copy the Static Site's public URL). The production profile refuses to start if this is missing, insecure, or localhost.
+   - For Heroku, use `heroku config:set FRONTEND_URL=https://<your-public-frontend-domain> --app <your-heroku-app-name>`. Restart the backend and resend verification links after changing it.
    - Set `CORS_ALLOWED_ORIGINS` to the exact frontend origin.

@@ -20,10 +20,20 @@ All system mail goes through `EmailService`. Sender identity is separate from te
 | `MAIL_FROM` | Sender email address | `no-reply@futurepath.co.za` |
 | `MAIL_FROM_NAME` | Sender display name | `FuturePath Applications` |
 | `EMAIL_VERIFICATION_TTL_HOURS` | Verification token lifetime | `24` |
-| `FRONTEND_URL` | Base URL used in verification and reset links | `http://localhost:3000` |
+| `FRONTEND_URL` | Public frontend base URL used in verification and reset links | `http://localhost:3000` locally; required in production |
 | `SPRING_PROFILES_ACTIVE` | Use `prod` in production | unset |
 
 No SMTP credentials or API keys are stored in source code or `application.yml`.
+
+In production, set `FRONTEND_URL` on the **backend deployment** to the deployed frontend's public HTTPS origin (copy the URL shown for the frontend static site, without a route such as `/verify-email`). The `prod` profile rejects a missing, non-HTTPS, or localhost frontend URL during startup so it cannot issue verification or password-reset links to `localhost:3000`.
+
+For the Heroku backend deployment, set the config variable with the actual frontend origin:
+
+```bash
+heroku config:set FRONTEND_URL=https://<your-public-frontend-domain> --app <your-heroku-app-name>
+```
+
+Then restart/redeploy the backend and request a new verification email. Existing emails contain the old link and must be resent after changing this setting.
 
 ## Business email readiness
 

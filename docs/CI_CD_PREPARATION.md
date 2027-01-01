@@ -42,7 +42,7 @@ Keep deployment separate from validation so failed builds never deploy.
 Backend (Heroku):
 - `DATABASE_URL`
 - `SPRING_PROFILES_ACTIVE=prod`
-- `CORS_ALLOWED_ORIGINS`, `FRONTEND_URL`
+- `CORS_ALLOWED_ORIGINS`, `FRONTEND_URL` (the deployed frontend's public HTTPS origin; required by the `prod` profile)
 - `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `MAIL_FROM_NAME`, `MAIL_SMTP_*`, `EMAIL_VERIFICATION_TTL_HOURS`
 - `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `SENTRY_TRACES_SAMPLE_RATE`, `SENTRY_PROFILE_SAMPLE_RATE`
 - `FUTUREPATH_DEMO_ADMIN_EMAIL`, `FUTUREPATH_DEMO_ADMIN_PASSWORD` (optional initial admin)
