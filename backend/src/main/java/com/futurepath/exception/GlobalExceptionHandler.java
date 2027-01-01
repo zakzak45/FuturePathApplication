@@ -1,7 +1,6 @@
 package com.futurepath.exception;
 
 import lombok.extern.slf4j.Slf4j;
-import io.github.resilience4j.ratelimiter.RequestNotPermitted;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -93,13 +92,6 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(AccountAccessException.class)
     public ResponseEntity<ErrorResponse> handleAccountAccessException(AccountAccessException ex) {
         return build(HttpStatus.FORBIDDEN, "ACCESS_DENIED", ex.getMessage(), null);
-    }
-
-    @ExceptionHandler(RequestNotPermitted.class)
-    public ResponseEntity<ErrorResponse> handleRateLimitExceeded(RequestNotPermitted ex) {
-        log.warn("Rate limit exceeded: {}", ex.getMessage());
-        return build(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED",
-                "Too many requests. Please try again later.", null);
     }
 
     @ExceptionHandler(Exception.class)

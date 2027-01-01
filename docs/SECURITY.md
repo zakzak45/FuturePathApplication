@@ -19,7 +19,7 @@ This document describes the controls implemented in the codebase and the remaini
 ### API
 - Stateless API using Bearer tokens; no auth cookies are used, so CSRF is not applicable. CORS allows only exact configured origins.
 - Security headers: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, HSTS, strict referrer policy, restrictive CSP and permissions policy.
-- Per-IP rate limits on login (10/min), register (5/min), password reset (5/min), resend verification (5/min), verify email (20/min), 2FA (10/min) and application/payment submission (30/min). `server.forward-headers-strategy` lets proxy deployments use the real client address.
+- Per-IP rate limits on login (10/min), register (5/min), password reset (5/min), resend verification (5/min), verify email (20/min), 2FA (10/min) and application submission (30/min). `server.forward-headers-strategy` lets proxy deployments use the real client address.
 - Request bodies are validated with Jakarta Bean Validation and service checks. Uploaded documents are limited to 10 MB and PDF/PNG/JPEG signatures are verified. Downloads use `Content-Disposition: attachment` and `nosniff`.
 - Error responses do not expose stack traces or internal messages; unexpected errors return a reference code only.
 - Global exception handler returns consistent JSON error bodies.
@@ -37,7 +37,7 @@ This document describes the controls implemented in the codebase and the remaini
 - Private pages set `noindex, nofollow`; `robots.txt` blocks dashboard routes.
 
 ### Database
-- Foreign keys, unique constraints and indexes on lookup columns (application request student/status/payment, session user/expiry, reset token user/expiry, document student, student phone).
+- Foreign keys, unique constraints and indexes on lookup columns (application request student/status, session user/expiry, reset token user/expiry, document student, student phone).
 - Critical multi-step operations are transactional.
 
 ## Monitoring and logging
@@ -47,7 +47,7 @@ This document describes the controls implemented in the codebase and the remaini
 ## Known gaps / next steps
 - Frontend sign-in tokens live in `sessionStorage`, not `HttpOnly` cookies. Moving to `HttpOnly` cookies requires a same-site deployment or `SameSite=None; Secure` with CSRF tokens; the current frontend and backend deploy on separate origins, so this was not changed without deployment changes.
 - Flyway migrations are enabled only in the `prod` profile. On a brand-new database with no tables, run once with `SPRING_JPA_HIBERNATE_DDL_AUTO=update` or create the base tables before enabling `validate`, because `V1` alters existing tables with `IF NOT EXISTS`. Existing production data is preserved.
-- University application dates are discovered from official sources, stored with a source URL and verification status, and recorded in `application_date_sources`. Until verified dates exist, opportunities show as `UNVERIFIED` and are never ranked as open. Admins can override dates; overrides are recorded in history.
+- Production schema cleanup in Flyway V6 is destructive. It must not be deployed until a restorable production backup is verified and the migration's effect on the live schema has been reviewed and approved.
 - Tests do not yet cover every controller or end-to-end user journey (no Playwright suite).
 - Rate limiting counters are in-memory per backend instance; use a shared store (for example Redis) if running multiple instances.
 - Supabase Row Level Security policies were not reviewed because the backend uses JDBC with a single database user; ensure the database role has least privilege and never expose the Supabase service key to the frontend.
