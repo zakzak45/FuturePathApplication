@@ -2,7 +2,12 @@
 
 ## Data model
 
-`institutions` (and optionally `institution_courses`) store:
+`institution_application_cycles` is the primary store for year-specific application opportunities:
+- Academic year, intake, optional programme/faculty/campus scope
+- Opening/closing dates, official source and application URLs
+- Date classification, verification status, check time and update time
+
+`institutions` (and optionally `institution_courses`) retain legacy fields:
 - `application_opening_date` (date)
 - `application_closing_date` (date)
 - `application_closing_time` (time, optional)
@@ -12,25 +17,27 @@
 
 Course-level dates and URL override the institution values when set. Missing fields inherit from the institution. Programme-level dates are respected wherever the source provides them (for example closing-date columns in official course tables).
 
-`application_date_sources` keeps a history of every automated check and admin override: source URL, source type, verification status, discovered dates, message, whether it was applied, and the check time.
+`application_date_sources` keeps automated-check outcomes. `application_date_history` keeps before/after cycle values for imports and admin changes.
 
 ## Automated discovery
 
-`ApplicationDateDiscoveryService` runs on a Spring schedule (daily by default) and can be triggered by an admin. It:
+`ApplicationDateDiscoveryService` runs on a Spring schedule (daily by default) and can be triggered by an admin for a chosen academic year. It:
 
 1. Reads only HTTPS pages on the institution's official domain.
 2. Checks `robots.txt` first and never bypasses access restrictions or HTTP 401/403 responses.
 3. Uses short connect/read timeouts, a 2 MB response cap, one request at a time with a minimum gap, and a clear User-Agent.
-4. Extracts dates only when a date appears in the same sentence as an explicit opening or closing keyword. It never invents or estimates dates.
+4. Extracts dates only when a date appears in the same sentence as an explicit opening or closing keyword. Year-specific checks also require the official page to identify the requested academic year; the date itself may be in the preceding calendar year.
 5. Treats multiple conflicting dates, unlabelled dates or missing closing dates as `UNVERIFIED` and does not overwrite existing verified data.
-6. Records the source URL, check time and result in `application_date_sources`.
+6. Records the source URL, check time and result in `application_date_sources`. A successful year-specific check creates or updates the matching `MAIN` cycle and records cycle history.
 7. Keeps existing data and records a failure when a site is unavailable.
 
 `OfficialAdmissionsCatalogSyncService` also imports course listings and any programme-level opening/closing dates shown in official tables.
 
-Discovery is **student-portal only**. The Admin dashboard has no university or institution management section and administrators do not enter application dates. Students see verified open and upcoming opportunities, with dates, status, application information and a direct link to the official application page, in their student portal (`StudentDashboard`).
+The Admin dashboard includes an institutions/admissions panel. “Import institutions + 2027 baseline” imports the curated institution registry and the local 2027 calendar dataset (2027 academic cycle, with dates that were published/opened during 2026). These imported cycle dates are `UNVERIFIED` and never count as officially verified. The baseline includes 26 universities and 50 public TVET colleges; TVET opening dates that only specify a month remain unset, while the stated 30 September 2026 deadline is retained.
 
-The discovery runs automatically on its schedule. Administrators can still view discovered opportunities and history through the API endpoints listed below, but there is no management interface in the Admin dashboard.
+“Verify [year] from official sites” scrapes configured HTTPS institution pages in real time. Only a clear announcement for the selected academic year updates that cycle; conflicting, missing or different-year information leaves cycle dates unchanged. Administrators can also create, correct, verify and unverify individual cycles, with audit history.
+
+The scheduled discovery continues to update legacy institution-level fields. Use the year-specific admin action to update academic-year cycles.
 
 Configuration: `app.admissions.discovery.enabled` (default `true`), `interval-ms` (default `86400000`), `initial-delay-ms`, `min-request-gap-ms` (default `1000`).
 
@@ -68,5 +75,7 @@ Application links use the course URL, then institution application URL, then off
 
 - `GET /api/admin/admissions/opportunities` – discovered opportunities with status, verification and source details.
 - `GET /api/admin/admissions/history?institutionId=` – recent checks, failures and overrides.
-- `POST /api/admin/admissions/sync` – run a discovery check now.
-- `PUT /api/institutions/{id}` – API-level date override, recorded in history. Not exposed in the Admin dashboard.
+- `POST /api/admin/admissions/sync?academicYear=2027` – run a year-specific official-source check and update matching cycles only when the page explicitly identifies that year. Omitting the year retains the legacy discovery behavior.
+- `POST /api/admin/admissions/calendar/2027/import` – import the local 2027 baseline as expected/unverified data; officially verified cycles are preserved.
+- `GET/POST/PUT /api/admin/admissions/cycles...` – list and manage year-specific cycles; changes are audited.
+- `POST /api/admin/institutions/import-registry` – import the curated school directory. This is separate from scraping admissions dates.

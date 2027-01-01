@@ -2,6 +2,7 @@ package com.futurepath.controller;
 
 import com.futurepath.dto.ApplicationCycleDTO;
 import com.futurepath.dto.ApplicationCycleRequest;
+import com.futurepath.dto.AdmissionsCalendarEntryRequest;
 import com.futurepath.entity.ApplicationDateHistory;
 import com.futurepath.entity.ApplicationDateSource;
 import com.futurepath.entity.ApplicationVerificationLog;
@@ -72,13 +73,21 @@ public class AdminAdmissionsController {
     }
 
     @PostMapping("/sync")
-    public ResponseEntity<Map<String, Integer>> triggerSync() {
-        ApplicationDateDiscoveryService.DiscoverySummary summary = discoveryService.discoverNow();
+    public ResponseEntity<Map<String, Integer>> triggerSync(
+            @RequestParam(required = false) Integer academicYear) {
+        ApplicationDateDiscoveryService.DiscoverySummary summary = academicYear == null
+                ? discoveryService.discoverNow() : discoveryService.discoverNow(academicYear);
         return ResponseEntity.ok(Map.of(
                 "checked", summary.checked(),
                 "updated", summary.updated(),
                 "unverified", summary.unverified(),
                 "failed", summary.failed()));
+    }
+
+    @PostMapping("/calendar/2027/import")
+    public ResponseEntity<Map<String, Object>> import2027Calendar(
+            @RequestBody List<AdmissionsCalendarEntryRequest> entries) {
+        return ResponseEntity.ok(cycleService.importExpectedCalendar(2027, entries));
     }
 
     // ------------------------------------------------------------ cycle management

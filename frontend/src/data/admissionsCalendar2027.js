@@ -84,3 +84,12 @@ export const publicTvetAdmissions2027 = [
   { name: 'South Cape TVET College', website: 'https://www.sccollege.co.za/' },
   { name: 'West Coast TVET College', website: 'https://www.westcoastcollege.co.za/' },
 ].map((college) => ({ ...tvetMainWindow, ...college }));
+
+export const parseAdmissionsCalendarDate = (value) => {
+  const match = value?.match(/^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})\b/);
+  if (!match) return null;
+  const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  const month = months.indexOf(match[2].slice(0, 3).toLowerCase()) + 1;
+  if (month < 1) return null;
+  return `${match[3]}-${String(month).padStart(2, '0')}-${String(match[1]).padStart(2, '0')}`;
+};

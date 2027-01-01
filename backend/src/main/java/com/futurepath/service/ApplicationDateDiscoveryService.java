@@ -81,6 +81,7 @@ public class ApplicationDateDiscoveryService {
     private final InstitutionRepository institutionRepository;
     private final ApplicationDateSourceRepository historyRepository;
     private final ApplicationVerificationLogRepository verificationLogRepository;
+    private final ApplicationCycleService cycleService;
 
     @Value("${app.admissions.discovery.enabled:true}")
     private boolean discoveryEnabled;
@@ -106,6 +107,17 @@ public class ApplicationDateDiscoveryService {
      * Runs one discovery pass. Safe to call from the scheduler or an admin action.
      */
     public DiscoverySummary discoverNow() {
+        return discoverNow(null);
+    }
+
+    /**
+     * Runs discovery for one explicitly requested academic year. Year-specific
+     * checks only apply results when the official page identifies that year.
+     */
+    public DiscoverySummary discoverNow(Integer targetAcademicYear) {
+        if (targetAcademicYear != null && (targetAcademicYear < 2020 || targetAcademicYear > 2100)) {
+            throw new IllegalArgumentException("Academic year must be between 2020 and 2100");
+        }
         int checked = 0;
         int updated = 0;
         int failed = 0;
@@ -119,7 +131,7 @@ public class ApplicationDateDiscoveryService {
             }
             checked++;
             Instant startedAt = Instant.now();
-            DiscoveryOutcome outcome = discoverForInstitution(institution, source.get());
+            DiscoveryOutcome outcome = discoverForInstitution(institution, source.get(), targetAcademicYear);
             recordVerificationLog(runId, institution, source.get(), outcome, startedAt);
             switch (outcome) {
                 case UPDATED -> updated++;
@@ -156,7 +168,8 @@ public class ApplicationDateDiscoveryService {
         return null;
     }
 
-    private DiscoveryOutcome discoverForInstitution(Institution institution, URI sourceUri) {
+    private DiscoveryOutcome discoverForInstitution(Institution institution, URI sourceUri,
+                                                     Integer targetAcademicYear) {
         String allowedDomain = allowedDomainFor(institution, sourceUri);
         Instant now = Instant.now();
         LocalDate today = LocalDate.now(SOUTH_AFRICA);
@@ -173,16 +186,24 @@ public class ApplicationDateDiscoveryService {
                 return DiscoveryOutcome.FAILED;
             }
 
-            DiscoveredDates discovered = parseApplicationDates(page.html, today);
+            DiscoveredDates discovered = parseApplicationDates(page.html, today, targetAcademicYear);
             if (!discovered.reliable()) {
                 recordHistory(institution, page.finalUri, "UNVERIFIED",
                         discovered.openingDate(), discovered.closingDate(), discovered.academicYear(), null,
                         discovered.message(), false, now);
                 return DiscoveryOutcome.UNVERIFIED;
             }
+            if (targetAcademicYear != null
+                    && !Objects.equals(discovered.academicYear(), targetAcademicYear)) {
+                recordHistory(institution, page.finalUri, "UNVERIFIED",
+                        discovered.openingDate(), discovered.closingDate(), discovered.academicYear(), null,
+                        "The official page did not clearly identify the requested academic year; existing data was kept.",
+                        false, now);
+                return DiscoveryOutcome.UNVERIFIED;
+            }
 
-            LocalDate opening = discovered.openingDate() != null
-                    ? discovered.openingDate() : institution.getApplicationOpeningDate();
+            LocalDate opening = discovered.openingDate() != null ? discovered.openingDate()
+                    : targetAcademicYear == null ? institution.getApplicationOpeningDate() : null;
             LocalDate closing = discovered.closingDate();
             if (opening != null && closing != null && closing.isBefore(opening)) {
                 recordHistory(institution, page.finalUri, "UNVERIFIED",
@@ -207,15 +228,30 @@ public class ApplicationDateDiscoveryService {
                     || !Objects.equals(institution.getAcademicYear(), academicYear)
                     || !Objects.equals(institution.getApplicationUrl(), applicationUrl);
 
-            institution.setApplicationOpeningDate(opening);
-            institution.setApplicationClosingDate(closing);
-            institution.setAcademicYear(academicYear);
-            institution.setApplicationUrl(applicationUrl);
-            institution.setApplicationDatesVerified(true);
-            institution.setApplicationDatesSourceUrl(page.finalUri.toString());
-            institution.setApplicationDatesVerifiedAt(now);
-            institution.setApplicationDatesUpdatedAt(now);
-            institutionRepository.save(institution);
+            if (targetAcademicYear == null) {
+                institution.setApplicationOpeningDate(opening);
+                institution.setApplicationClosingDate(closing);
+                institution.setAcademicYear(academicYear);
+                institution.setApplicationUrl(applicationUrl);
+                institution.setApplicationDatesVerified(true);
+                institution.setApplicationDatesSourceUrl(page.finalUri.toString());
+                institution.setApplicationDatesVerifiedAt(now);
+                institution.setApplicationDatesUpdatedAt(now);
+                institutionRepository.save(institution);
+            } else {
+                boolean cycleChanged;
+                try {
+                    cycleChanged = cycleService.syncOfficialCycle(
+                            institution, targetAcademicYear, opening, closing, page.finalUri.toString(), applicationUrl);
+                } catch (IllegalArgumentException exception) {
+                    recordHistory(institution, page.finalUri, "UNVERIFIED",
+                            opening, closing, targetAcademicYear, null,
+                            "The discovered closing date conflicts with existing cycle data; existing data was kept.",
+                            false, now);
+                    return DiscoveryOutcome.UNVERIFIED;
+                }
+                changed = changed || cycleChanged;
+            }
 
             String message = changed
                     ? "Application dates were updated from the official source."
@@ -446,6 +482,10 @@ public class ApplicationDateDiscoveryService {
     // ---------------------------------------------------------------- parsing
 
     static DiscoveredDates parseApplicationDates(String html, LocalDate today) {
+        return parseApplicationDates(html, today, null);
+    }
+
+    static DiscoveredDates parseApplicationDates(String html, LocalDate today, Integer targetAcademicYear) {
         Document document = Jsoup.parse(html == null ? "" : html);
         document.select("script, style, noscript").remove();
         String text = document.text().replaceAll("\\s+", " ");
@@ -511,7 +551,12 @@ public class ApplicationDateDiscoveryService {
                     "The discovered opening and closing dates conflict; existing data was kept.");
         }
         Integer explicitYear = extractAcademicYear(text);
-        Integer academicYear = explicitYear != null ? explicitYear : closing.getYear();
+        if (targetAcademicYear != null && !Objects.equals(explicitYear, targetAcademicYear)) {
+            return DiscoveredDates.unverified(
+                    "The official page does not clearly identify the requested academic year; existing data was kept.");
+        }
+        Integer academicYear = explicitYear != null ? explicitYear
+                : targetAcademicYear == null ? closing.getYear() : null;
         return new DiscoveredDates(opening, closing, academicYear, true,
                 "Application dates were found on the official page.");
     }

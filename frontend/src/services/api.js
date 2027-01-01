@@ -140,7 +140,10 @@ export const adminAdmissionsAPI = {
   getHistory: (institutionId) => api.get('/admin/admissions/history', {
     params: institutionId ? { institutionId } : {},
   }),
-  sync: () => api.post('/admin/admissions/sync'),
+  sync: (academicYear) => api.post('/admin/admissions/sync', null, {
+    params: academicYear ? { academicYear } : {},
+  }),
+  import2027Calendar: (entries) => api.post('/admin/admissions/calendar/2027/import', entries),
   getCycles: (institutionId) => api.get('/admin/admissions/cycles', { params: { institutionId } }),
   createCycle: (institutionId, data) => api.post(`/admin/admissions/institutions/${institutionId}/cycles`, data),
   updateCycle: (id, data) => api.put(`/admin/admissions/cycles/${id}`, data),

@@ -44,6 +44,37 @@ class ApplicationDateDiscoveryServiceTest {
     }
 
     @Test
+    void matchesCalendarYearDatesToTheExplicitAcademicCycle() {
+        String html = """
+                <html><body>
+                <p>Applications for the 2027 academic year open on 1 April 2026 and close on 30 September 2026.</p>
+                </body></html>
+                """;
+
+        ApplicationDateDiscoveryService.DiscoveredDates matching =
+                ApplicationDateDiscoveryService.parseApplicationDates(html, TODAY, 2027);
+        ApplicationDateDiscoveryService.DiscoveredDates otherYear =
+                ApplicationDateDiscoveryService.parseApplicationDates(html, TODAY, 2028);
+
+        assertTrue(matching.reliable());
+        assertEquals(2027, matching.academicYear());
+        assertEquals(LocalDate.of(2026, 4, 1), matching.openingDate());
+        assertEquals(LocalDate.of(2026, 9, 30), matching.closingDate());
+        assertFalse(otherYear.reliable());
+    }
+
+    @Test
+    void yearSpecificDiscoveryRequiresAnExplicitAcademicYear() {
+        String html = """
+                <html><body>
+                <p>Applications open on 1 April 2026 and close on 30 September 2026.</p>
+                </body></html>
+                """;
+
+        assertFalse(ApplicationDateDiscoveryService.parseApplicationDates(html, TODAY, 2027).reliable());
+    }
+
+    @Test
     void robotsRulesRespectDisallowAndAllowPrefixes() {
         String robots = """
                 User-agent: *
