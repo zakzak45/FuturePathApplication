@@ -28,7 +28,9 @@ Course-level dates and URL override the institution values when set. Missing fie
 
 `OfficialAdmissionsCatalogSyncService` also imports course listings and any programme-level opening/closing dates shown in official tables.
 
-Admins can review discovered opportunities, source status, failures and history in **Admin dashboard → Automated application discovery**, run a check, and still correct or override dates in **University application dates**. Manual override is no longer the primary mechanism.
+Discovery is **student-portal only**. The Admin dashboard has no university or institution management section and administrators do not enter application dates. Students see verified open and upcoming opportunities, with dates, status, application information and a direct link to the official application page, in their student portal (`StudentDashboard`).
+
+The discovery runs automatically on its schedule. Administrators can still view discovered opportunities and history through the API endpoints listed below, but there is no management interface in the Admin dashboard.
 
 Configuration: `app.admissions.discovery.enabled` (default `true`), `interval-ms` (default `86400000`), `initial-delay-ms`, `min-request-gap-ms` (default `1000`).
 
@@ -47,8 +49,8 @@ Implemented in `ApplicationAvailabilityService` with the `Africa/Johannesburg` c
 ## Ranking and filtering
 
 Public endpoints:
-- `GET /api/institutions/available?studentId=` – ranked `OPEN` and `DUE_TODAY` universities/programmes only.
-- `GET /api/institutions/upcoming?studentId=` – `UPCOMING` universities/programmes only.
+- `GET /api/institutions/available?studentId=` – ranked `OPEN` and `DUE_TODAY` opportunities only (universities, universities of technology, TVET colleges and the CAO).
+- `GET /api/institutions/upcoming?studentId=` – `UPCOMING` opportunities only.
 
 Only open opportunities with verified dates and a valid `http`/`https` application link are displayed. Closed and unverified opportunities are excluded from the open list. A university with some programmes open and others closed keeps only the open programmes.
 
@@ -67,4 +69,4 @@ Application links use the course URL, then institution application URL, then off
 - `GET /api/admin/admissions/opportunities` – discovered opportunities with status, verification and source details.
 - `GET /api/admin/admissions/history?institutionId=` – recent checks, failures and overrides.
 - `POST /api/admin/admissions/sync` – run a discovery check now.
-- `PUT /api/institutions/{id}` – admin override of dates (recorded in history).
+- `PUT /api/institutions/{id}` – API-level date override, recorded in history. Not exposed in the Admin dashboard.

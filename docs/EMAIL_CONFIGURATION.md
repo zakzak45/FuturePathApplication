@@ -63,7 +63,8 @@ Links use `FRONTEND_URL`: `/verify-email?token=...` and `/reset-password?token=.
 ## Reliability
 
 - Verification emails are sent asynchronously on a small bounded thread pool (`emailTaskExecutor`).
-- Password reset emails are sent on the request thread so a real SMTP failure is reported instead of hidden. The token is rolled back if delivery fails.
+- Password reset emails are sent on the request thread so a real SMTP failure is reported instead of hidden. The token is created before sending and revoked again if delivery fails. Sending happens outside the database transaction so a slow mail server cannot hold a database connection.
+- Failed password reset mail returns HTTP 502 (`EMAIL_SEND_FAILED`) with a clear message. Missing mail configuration in production returns HTTP 503 (`EMAIL_NOT_CONFIGURED`). Neither is reported as HTTP 500.
 - Each email is retried once before giving up.
 - Password reset has a 60-second per-account cooldown to limit mail flooding; repeat requests still return the generic response.
 - Development mode without `MAIL_HOST` logs a warning but never logs tokens or links.

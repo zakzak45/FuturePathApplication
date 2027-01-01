@@ -49,7 +49,7 @@ public class OfficialAdmissionsCatalogSyncService {
 
     @Scheduled(initialDelay = 20_000, fixedDelay = 86_400_000)
     public void syncOfficialSources() {
-        for (OfficialAdmissionsSources.Source source : OfficialAdmissionsSources.firstCohort()) {
+        for (OfficialAdmissionsSources.Source source : OfficialAdmissionsSources.all()) {
             institutionRepository.findByCode(source.institutionCode())
                     .ifPresent(institution -> syncSource(institution, source));
         }

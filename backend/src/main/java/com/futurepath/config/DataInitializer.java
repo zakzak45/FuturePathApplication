@@ -149,7 +149,7 @@ public class DataInitializer implements CommandLineRunner {
         );
 
         Map<String, String> admissionsSources =
-                OfficialAdmissionsSources.firstCohort().stream()
+                OfficialAdmissionsSources.all().stream()
                         .collect(Collectors.toMap(
                                 OfficialAdmissionsSources.Source::institutionCode,
                                 source -> source.uri().toString()

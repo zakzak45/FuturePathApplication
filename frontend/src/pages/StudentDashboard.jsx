@@ -585,7 +585,7 @@ const StudentDashboard = () => {
                   <Plus size={18} aria-hidden="true" /> Start a request
                 </button>
                 <a href="#explore" className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-white/5 px-5 py-3 text-sm font-medium text-white transition hover:bg-white/10">
-                  <Search size={17} aria-hidden="true" /> Find a university or college
+                  <Search size={17} aria-hidden="true" /> Find an institution
                 </a>
               </div>
             </div>
@@ -608,9 +608,9 @@ const StudentDashboard = () => {
                   </span>
                   <div>
                     <p className="text-xs font-semibold uppercase tracking-[0.2em] text-violet-300">Step 1 · Find where to study</p>
-                    <h2 className="mt-1 text-2xl font-bold text-white">Universities open for applications</h2>
+                    <h2 className="mt-1 text-2xl font-bold text-white">Institutions open for applications</h2>
                     <p className="mt-1 max-w-xl text-sm leading-6 text-gray-400">
-                      These universities have open application windows right now, ranked by deadline. Courses you do not qualify for are hidden using your latest subject marks.
+                      Universities, universities of technology and other post-school institutions with open application windows right now, ranked by deadline. Courses you do not qualify for are hidden using your latest subject marks.
                     </p>
                   </div>
                 </div>
@@ -621,14 +621,14 @@ const StudentDashboard = () => {
               </div>
 
               <div className="relative mt-6">
-                <label htmlFor="exploreSearch" className="sr-only">Search universities</label>
+                <label htmlFor="exploreSearch" className="sr-only">Search institutions</label>
                 <Search size={20} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-violet-300" aria-hidden="true" />
                 <input
                   id="exploreSearch"
                   type="search"
                   value={exploreSearch}
                   onChange={(event) => setExploreSearch(event.target.value)}
-                  placeholder="Search a university by name…"
+                  placeholder="Search an institution by name…"
                   autoComplete="off"
                   className="w-full rounded-2xl border border-white/10 bg-black/30 py-4 pl-12 pr-12 text-base text-white placeholder-gray-500 shadow-inner outline-none transition focus:border-violet-400/60 focus:ring-2 focus:ring-violet-500/20"
                 />
@@ -712,7 +712,7 @@ const StudentDashboard = () => {
               )}
 
               <p className="mt-5 text-xs leading-5 text-gray-500">
-                Application dates are maintained by the FuturePath team in South African time. Closed or unconfirmed windows are not shown. Always check the official university link for course-specific dates.
+                Application dates are found automatically from the official institution websites and shown in South African time. Closed or unconfirmed windows are not shown. Always check the official institution link for course-specific dates.
               </p>
             </div>
           </div>
@@ -1106,6 +1106,13 @@ const ProfileField = ({ label, value }) => (
   </div>
 );
 
+const institutionTypeLabel = (institution) => {
+  if (institution.type === 'TVET_COLLEGE') return 'TVET college';
+  if (institution.type === 'CAO') return 'Application service';
+  if (/university of technology/i.test(institution.name || '')) return 'University of technology';
+  return 'University';
+};
+
 const InstitutionCard = ({ institution }) => {
   const status = institution.status || 'UNVERIFIED';
   const courses = (institution.courses || []).filter((course) => course.status !== 'CLOSED');
@@ -1119,7 +1126,7 @@ const InstitutionCard = ({ institution }) => {
         <div className="min-w-0 flex-1">
           <h3 className="text-sm font-semibold leading-5 text-white">{institution.name}</h3>
           <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-gray-500">
-            University{institution.academicYear ? ` · ${institution.academicYear} intake` : ''}
+            {institutionTypeLabel(institution)}{institution.academicYear ? ` · ${institution.academicYear} intake` : ''}
           </p>
         </div>
       </div>
@@ -1159,6 +1166,23 @@ const InstitutionCard = ({ institution }) => {
             <li className="text-[11px] text-gray-500">+{courses.length - 3} more course{courses.length - 3 === 1 ? '' : 's'}</li>
           )}
         </ul>
+      )}
+
+      {institution.applicationDatesSourceUrl && (
+        <p className="mt-3 text-[11px] text-gray-500">
+          Dates checked on the{' '}
+          <a
+            href={institution.applicationDatesSourceUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="text-gray-400 underline decoration-gray-600 underline-offset-2 hover:text-violet-200"
+          >
+            official source page
+          </a>
+          {institution.applicationDatesVerifiedAt
+            ? ` on ${new Date(institution.applicationDatesVerifiedAt).toLocaleDateString()}`
+            : ''}.
+        </p>
       )}
 
       {applyUrl ? (

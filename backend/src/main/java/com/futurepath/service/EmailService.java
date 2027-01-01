@@ -191,14 +191,21 @@ public class EmailService {
                 log.info("Password reset email sent to: {}", maskEmail(recipient));
                 return;
             } catch (MailException exception) {
-                log.error("Failed to send password reset email to {} (attempt {}/{}): {}",
-                        maskEmail(recipient), attempt, SEND_ATTEMPTS, exception.getMessage());
+                // Log the exception type and message only. Never log the recipient token or link.
+                log.error("Failed to send password reset email to {} (attempt {}/{}): {}: {}",
+                        maskEmail(recipient), attempt, SEND_ATTEMPTS,
+                        exception.getClass().getSimpleName(), exception.getMessage());
                 if (attempt < SEND_ATTEMPTS) {
                     sleepBeforeRetry();
                 }
             } catch (jakarta.mail.MessagingException | java.io.UnsupportedEncodingException exception) {
-                log.error("Could not build password reset email for {}: {}",
-                        maskEmail(recipient), exception.getMessage());
+                log.error("Could not build password reset email for {} ({}: {})",
+                        maskEmail(recipient), exception.getClass().getSimpleName(), exception.getMessage());
+                throw new ApiException(HttpStatus.BAD_GATEWAY, "EMAIL_SEND_FAILED",
+                        "We could not send the password reset email. Try again later.");
+            } catch (RuntimeException exception) {
+                log.error("Unexpected mail error while sending password reset email to {} ({}: {})",
+                        maskEmail(recipient), exception.getClass().getSimpleName(), exception.getMessage());
                 throw new ApiException(HttpStatus.BAD_GATEWAY, "EMAIL_SEND_FAILED",
                         "We could not send the password reset email. Try again later.");
             }

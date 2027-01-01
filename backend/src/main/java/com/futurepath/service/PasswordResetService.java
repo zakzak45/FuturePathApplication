@@ -28,6 +28,7 @@ import java.util.Base64;
 public class PasswordResetService {
 
     private static final int TOKEN_BYTES = 32;
+    private static final int TOKEN_LENGTH = 43;
     private static final long TOKEN_LIFETIME_MINUTES = 30;
     // Minimum gap between reset emails for the same account to limit mail flooding.
     private static final long RESEND_COOLDOWN_SECONDS = 60;
@@ -43,7 +44,12 @@ public class PasswordResetService {
     private final EmailService emailService;
     private final SecureRandom secureRandom = new SecureRandom();
 
-    @Transactional
+    /**
+     * Handles a reset request. Deliberately not @Transactional as a whole: the SMTP call must not
+     * hold a database connection open (slow or failing mail providers would otherwise exhaust the
+     * connection pool and cause HTTP 500 errors). Each token step runs in its own repository
+     * transaction, and a token is revoked again if the email cannot be sent.
+     */
     public void requestPasswordReset(String email) {
         if (email == null || email.isBlank()) {
             throw new IllegalArgumentException("Email address is required");
@@ -58,7 +64,7 @@ public class PasswordResetService {
 
         LocalDateTime now = LocalDateTime.now();
         // Silently ignore repeat requests inside the cooldown. The response stays generic.
-        boolean recentlyIssued = tokenRepository.findByUserId(user.getId())
+        boolean recentlyIssued = tokenRepository.findFirstByUserIdOrderByCreatedAtDesc(user.getId())
                 .map(existing -> existing.getCreatedAt() != null
                         && existing.getCreatedAt().isAfter(now.minusSeconds(RESEND_COOLDOWN_SECONDS)))
                 .orElse(false);
@@ -81,21 +87,30 @@ public class PasswordResetService {
 
         String resetLink = emailService.passwordResetUrl(token);
 
-        emailService.sendPasswordResetEmail(user.getEmail(), user.getName(), resetLink);
+        try {
+            emailService.sendPasswordResetEmail(user.getEmail(), user.getName(), resetLink);
+        } catch (RuntimeException exception) {
+            // The link was never delivered, so remove the stored token and report the mail error.
+            tokenRepository.deleteAllByUserId(user.getId());
+            log.error("Password reset email could not be delivered for user id {} ({}: {})",
+                    user.getId(), exception.getClass().getSimpleName(), exception.getMessage());
+            throw exception;
+        }
         log.info("Password reset requested and processed for user id {}", user.getId());
     }
 
     @Transactional
     public void resetPassword(String token, String newPassword) {
         StudentInputValidator.validatePassword(newPassword);
-        if (token == null || token.isBlank()) {
+        String trimmedToken = token == null ? "" : token.trim();
+        if (!isTokenFormatValid(trimmedToken)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_RESET_TOKEN", INVALID_LINK_MESSAGE);
         }
 
         LocalDateTime now = LocalDateTime.now();
-        PasswordResetToken record = tokenRepository.findByTokenHash(hashToken(token.trim()))
+        PasswordResetToken record = tokenRepository.findByTokenHash(hashToken(trimmedToken))
                 .filter(candidate -> candidate.getUsedAt() == null)
-                .filter(candidate -> candidate.getExpiresAt().isAfter(now))
+                .filter(candidate -> candidate.getExpiresAt() != null && candidate.getExpiresAt().isAfter(now))
                 .orElseThrow(() -> new ApiException(
                         HttpStatus.BAD_REQUEST, "INVALID_RESET_TOKEN", INVALID_LINK_MESSAGE));
 
@@ -126,6 +141,18 @@ public class PasswordResetService {
         if (removed > 0) {
             log.info("Purged {} expired password reset tokens", removed);
         }
+    }
+
+    private boolean isTokenFormatValid(String token) {
+        if (token == null || token.length() != TOKEN_LENGTH) {
+            return false;
+        }
+        return token.chars().allMatch(character ->
+                (character >= 'A' && character <= 'Z')
+                        || (character >= 'a' && character <= 'z')
+                        || (character >= '0' && character <= '9')
+                        || character == '-'
+                        || character == '_');
     }
 
     private String hashToken(String token) {

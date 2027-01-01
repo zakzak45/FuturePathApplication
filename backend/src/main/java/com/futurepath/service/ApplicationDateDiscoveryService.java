@@ -375,7 +375,7 @@ public class ApplicationDateDiscoveryService {
     }
 
     private String allowedDomainFor(Institution institution, URI sourceUri) {
-        for (OfficialAdmissionsSources.Source source : OfficialAdmissionsSources.firstCohort()) {
+        for (OfficialAdmissionsSources.Source source : OfficialAdmissionsSources.all()) {
             if (source.institutionCode().equalsIgnoreCase(institution.getCode())) {
                 return source.allowedDomain();
             }

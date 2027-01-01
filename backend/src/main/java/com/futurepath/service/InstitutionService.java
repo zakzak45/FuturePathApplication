@@ -193,7 +193,11 @@ public class InstitutionService {
         dto.setAdmissionsSourceMessage(institution.getAdmissionsSourceMessage());
         dto.setApsSubjectsToCount(institution.getApsSubjectsToCount());
         dto.setLifeOrientationCounts(institution.getLifeOrientationCounts());
-        dto.setApsMarkBands(institution.getApsMarkBands());
+        // Copy the lazy collection inside the transaction so JSON serialization never
+        // touches an uninitialized Hibernate proxy (that caused HTTP 500 on GET /api/institutions).
+        dto.setApsMarkBands(institution.getApsMarkBands() == null
+                ? new ArrayList<>()
+                : new ArrayList<>(institution.getApsMarkBands()));
         dto.setApplicationUrl(institution.getApplicationUrl());
         dto.setApplicationOpeningDate(institution.getApplicationOpeningDate());
         dto.setApplicationClosingDate(institution.getApplicationClosingDate());

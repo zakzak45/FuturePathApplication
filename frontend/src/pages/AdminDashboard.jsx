@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Download, FileText, LogOut, Eye } from 'lucide-react';
-import { applicationRequestAPI, adminStudentAPI, adminAdmissionsAPI, authAPI, institutionAPI, studentDocumentAPI } from '../services/api';
+import { applicationRequestAPI, adminStudentAPI, authAPI, studentDocumentAPI } from '../services/api';
 import { saveBlobAsFile } from '../utils/downloadFile';
 import { clearSession, getStoredUser, hasValidSession } from '../utils/auth';
 import usePageMeta from '../utils/usePageMeta';
@@ -14,12 +14,6 @@ const AdminDashboard = () => {
   const [allStudentDocuments, setAllStudentDocuments] = useState([]);
   const [studentDocuments, setStudentDocuments] = useState([]);
   const [students, setStudents] = useState([]);
-  const [institutions, setInstitutions] = useState([]);
-  const [institutionDrafts, setInstitutionDrafts] = useState({});
-  const [savingInstitutionId, setSavingInstitutionId] = useState(null);
-  const [admissions, setAdmissions] = useState([]);
-  const [admissionsHistory, setAdmissionsHistory] = useState([]);
-  const [syncingAdmissions, setSyncingAdmissions] = useState(false);
   const [filter, setFilter] = useState('ALL');
   const [selectedRequest, setSelectedRequest] = useState(null);
   const [showDetailModal, setShowDetailModal] = useState(false);
@@ -39,8 +33,6 @@ const AdminDashboard = () => {
     fetchRequests();
     fetchAllStudentDocuments();
     fetchStudents();
-    fetchInstitutions();
-    fetchAdmissions();
   }, [navigate]);
 
   const fetchRequests = async () => {
@@ -67,81 +59,6 @@ const AdminDashboard = () => {
       setStudents(response.data);
     } catch (error) {
       setError(error.response?.data?.message || 'Could not load students.');
-    }
-  };
-
-  const fetchInstitutions = async () => {
-    try {
-      const response = await institutionAPI.getAll();
-      const list = response.data || [];
-      setInstitutions(list);
-      setInstitutionDrafts(Object.fromEntries(list.map((institution) => [institution.id, {
-        applicationOpeningDate: institution.applicationOpeningDate || '',
-        applicationClosingDate: institution.applicationClosingDate || '',
-        applicationClosingTime: institution.applicationClosingTime ? institution.applicationClosingTime.slice(0, 5) : '',
-        applicationUrl: institution.applicationUrl || '',
-        academicYear: institution.academicYear ? String(institution.academicYear) : '',
-      }])));
-    } catch (error) {
-      setError(error.response?.data?.message || 'Could not load institutions.');
-    }
-  };
-
-  const fetchAdmissions = async () => {
-    try {
-      const [opportunitiesResponse, historyResponse] = await Promise.all([
-        adminAdmissionsAPI.getOpportunities(),
-        adminAdmissionsAPI.getHistory(),
-      ]);
-      setAdmissions(opportunitiesResponse.data || []);
-      setAdmissionsHistory(historyResponse.data || []);
-    } catch (admissionsError) {
-      setError(admissionsError.response?.data?.message || 'Could not load admissions discovery data.');
-    }
-  };
-
-  const handleSyncAdmissions = async () => {
-    setSyncingAdmissions(true);
-    setError('');
-    setNotice('');
-    try {
-      const { data } = await adminAdmissionsAPI.sync();
-      setNotice(`Discovery check complete: ${data.checked} checked, ${data.updated} updated, ${data.failed} failed.`);
-      fetchAdmissions();
-    } catch (syncError) {
-      setError(syncError.response?.data?.message || 'Could not run the admissions discovery check.');
-    } finally {
-      setSyncingAdmissions(false);
-    }
-  };
-
-  const updateInstitutionDraft = (id, field, value) => {
-    setInstitutionDrafts((current) => ({
-      ...current,
-      [id]: { ...current[id], [field]: value },
-    }));
-  };
-
-  const handleSaveInstitution = async (institution) => {
-    const draft = institutionDrafts[institution.id] || {};
-    setSavingInstitutionId(institution.id);
-    setError('');
-    setNotice('');
-    try {
-      await institutionAPI.update(institution.id, {
-        ...institution,
-        applicationOpeningDate: draft.applicationOpeningDate || null,
-        applicationClosingDate: draft.applicationClosingDate || null,
-        applicationClosingTime: draft.applicationClosingTime || null,
-        applicationUrl: draft.applicationUrl?.trim() || null,
-        academicYear: draft.academicYear ? Number(draft.academicYear) : null,
-      });
-      setNotice(`${institution.name} application dates saved.`);
-      fetchInstitutions();
-    } catch (saveError) {
-      setError(saveError.response?.data?.message || 'Could not save institution application dates.');
-    } finally {
-      setSavingInstitutionId(null);
     }
   };
 
@@ -439,149 +356,6 @@ const AdminDashboard = () => {
               </table>
             </div>
           )}
-        </section>
-
-        <section className="card mb-8">
-          <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <h2 className="text-xl font-semibold">Automated application discovery</h2>
-              <p className="mt-1 text-sm text-gray-400">
-                The backend checks official university pages on a schedule. Dates are only marked verified when an
-                official source states them. Uncertain results never replace verified dates.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={handleSyncAdmissions}
-              disabled={syncingAdmissions}
-              className="btn-primary text-xs disabled:opacity-60"
-            >
-              {syncingAdmissions ? 'Checking…' : 'Run discovery check now'}
-            </button>
-          </div>
-          <div className="mb-6 overflow-x-auto">
-            <table className="w-full min-w-[900px] text-left text-sm">
-              <thead>
-                <tr className="border-b border-gray-700 text-xs uppercase text-gray-500">
-                  <th className="px-3 py-2">University</th>
-                  <th className="px-3 py-2">Status</th>
-                  <th className="px-3 py-2">Opening</th>
-                  <th className="px-3 py-2">Closing</th>
-                  <th className="px-3 py-2">Dates verified</th>
-                  <th className="px-3 py-2">Source</th>
-                  <th className="px-3 py-2">Last checked</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-800">
-                {admissions.map((item) => (
-                  <tr key={item.id} className="align-top text-gray-200">
-                    <td className="px-3 py-3 font-medium">{item.name}</td>
-                    <td className="px-3 py-3">{item.status}</td>
-                    <td className="px-3 py-3">{item.applicationOpeningDate || '—'}</td>
-                    <td className="px-3 py-3">{item.applicationClosingDate || '—'}</td>
-                    <td className="px-3 py-3">
-                      {item.applicationDatesVerified && (item.applicationOpeningDate || item.applicationClosingDate) ? 'Verified' : 'Unverified'}
-                      {item.sourceStatus && (
-                        <span className="block text-xs text-gray-500">{item.sourceStatus}</span>
-                      )}
-                    </td>
-                    <td className="px-3 py-3 text-xs break-all">
-                      {item.applicationDatesSourceUrl ? (
-                        <a href={item.applicationDatesSourceUrl} target="_blank" rel="noreferrer" className="text-blue-300 underline">
-                          {item.applicationDatesSourceUrl}
-                        </a>
-                      ) : '—'}
-                    </td>
-                    <td className="px-3 py-3 text-xs">
-                      {item.applicationDatesVerifiedAt ? new Date(item.applicationDatesVerifiedAt).toLocaleString() : '—'}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <h3 className="mb-2 text-sm font-semibold text-gray-200">Recent discovery history and failures</h3>
-          {admissionsHistory.length === 0 ? (
-            <p className="rounded-lg bg-dark-accent p-4 text-sm text-gray-400">No discovery checks have run yet.</p>
-          ) : (
-            <ul className="space-y-2 text-xs text-gray-300">
-              {admissionsHistory.slice(0, 12).map((entry) => (
-                <li key={entry.id} className="rounded-lg bg-dark-accent p-3">
-                  <span className="font-medium text-white">{entry.institutionName}</span>
-                  {' · '}{entry.discoveryStatus}{entry.applied ? ' · applied' : ''}
-                  {' · '}{new Date(entry.checkedAt).toLocaleString()}
-                  <span className="block text-gray-400">{entry.message}</span>
-                  <span className="block break-all text-gray-500">{entry.sourceUrl}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-
-        <section className="card mb-8">
-          <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <h2 className="text-xl font-semibold">University application dates</h2>
-                            <p className="mt-1 text-sm text-gray-400">
-                Dates are discovered automatically from official sources. Use this table only to correct or override a
-                date. The rankings only show applications that are open in South African time with verified dates and a
-                valid link. Leave dates empty if they are not confirmed; missing dates are never shown as open.
-              </p>
-            </div>
-            <span className="rounded-full bg-primary-blue/10 px-3 py-1 text-xs text-blue-200">
-              {institutions.filter((institution) => institution.type === 'UNIVERSITY').length} universities
-            </span>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[980px] text-left text-sm">
-              <thead>
-                <tr className="border-b border-gray-700 text-xs uppercase text-gray-500">
-                  <th className="px-3 py-2">University</th>
-                  <th className="px-3 py-2">Opens</th>
-                  <th className="px-3 py-2">Closes</th>
-                  <th className="px-3 py-2">Closing time (optional)</th>
-                  <th className="px-3 py-2">Year</th>
-                  <th className="px-3 py-2">Application URL</th>
-                  <th className="px-3 py-2">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-800">
-                {institutions.filter((institution) => institution.type === 'UNIVERSITY').map((institution) => {
-                  const draft = institutionDrafts[institution.id] || {};
-                  return (
-                    <tr key={institution.id} className="text-gray-200 align-top">
-                      <td className="px-3 py-3 font-medium">{institution.name}</td>
-                      <td className="px-3 py-3">
-                        <input type="date" aria-label={`${institution.name} opening date`} value={draft.applicationOpeningDate || ''} onChange={(event) => updateInstitutionDraft(institution.id, 'applicationOpeningDate', event.target.value)} className="input-field text-xs" />
-                      </td>
-                      <td className="px-3 py-3">
-                        <input type="date" aria-label={`${institution.name} closing date`} value={draft.applicationClosingDate || ''} onChange={(event) => updateInstitutionDraft(institution.id, 'applicationClosingDate', event.target.value)} className="input-field text-xs" />
-                      </td>
-                      <td className="px-3 py-3">
-                        <input type="time" aria-label={`${institution.name} closing time`} value={draft.applicationClosingTime || ''} onChange={(event) => updateInstitutionDraft(institution.id, 'applicationClosingTime', event.target.value)} className="input-field text-xs" />
-                      </td>
-                      <td className="px-3 py-3">
-                        <input type="number" min="2020" max="2100" aria-label={`${institution.name} academic year`} value={draft.academicYear || ''} onChange={(event) => updateInstitutionDraft(institution.id, 'academicYear', event.target.value)} className="input-field w-24 text-xs" />
-                      </td>
-                      <td className="px-3 py-3">
-                        <input type="url" aria-label={`${institution.name} application URL`} value={draft.applicationUrl || ''} onChange={(event) => updateInstitutionDraft(institution.id, 'applicationUrl', event.target.value)} className="input-field text-xs" placeholder="https://" />
-                      </td>
-                      <td className="px-3 py-3">
-                        <button
-                          type="button"
-                          onClick={() => handleSaveInstitution(institution)}
-                          disabled={savingInstitutionId === institution.id}
-                          className="btn-primary text-xs disabled:opacity-60"
-                        >
-                          {savingInstitutionId === institution.id ? 'Saving…' : 'Save'}
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
         </section>
 
         {/* Filters */}

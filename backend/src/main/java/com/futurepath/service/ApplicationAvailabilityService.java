@@ -76,7 +76,9 @@ public class ApplicationAvailabilityService {
     private List<InstitutionAvailabilityDTO> rankedUniVersities(Long studentId, boolean available) {
         ZonedDateTime now = ZonedDateTime.now(clock);
         List<StudentSubjectMark> marks = studentId == null ? null : latestSubjectMarks(studentId);
-        List<Institution> universities = institutionRepository.findByType(Institution.InstitutionType.UNIVERSITY);
+        // Include every post-school institution type: universities, universities of
+        // technology, TVET colleges and the Central Applications Office.
+        List<Institution> universities = institutionRepository.findAll();
         List<InstitutionAvailabilityDTO> results = new ArrayList<>();
 
         for (Institution institution : universities) {
@@ -113,7 +115,7 @@ public class ApplicationAvailabilityService {
 
                 boolean courseWanted = available
                         ? isOpen(courseStatus) && isValidApplicationUrl(applicationUrl)
-                        : !STATUS_CLOSED.equals(courseStatus) && !STATUS_OPEN.equals(courseStatus);
+                        : STATUS_UPCOMING.equals(courseStatus);
                 if (!courseWanted) {
                     continue;
                 }
@@ -155,7 +157,7 @@ public class ApplicationAvailabilityService {
             if (!institutionWanted && !anyCourseWanted) {
                 continue;
             }
-            if (available && courseDtos.isEmpty()) {
+            if (available && courseDtos.isEmpty() && !(institutionWanted && courses.isEmpty())) {
                 continue;
             }
 
