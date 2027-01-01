@@ -12,4 +12,6 @@ public interface InstitutionCourseRepository extends JpaRepository<InstitutionCo
     List<InstitutionCourse> findAllWithInstitution();
 
     List<InstitutionCourse> findByInstitutionIdOrderByNameAsc(Long institutionId);
+
+    long countByInstitutionId(Long institutionId);
 }

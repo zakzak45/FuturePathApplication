@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Download,
@@ -13,6 +13,7 @@ import {
 import {
   applicationRequestAPI,
   authAPI,
+  courseAPI,
   institutionAPI,
   studentAPI,
   studentDocumentAPI,
@@ -33,8 +34,11 @@ const emptyRequest = {
   institutionId: '',
   targetInstitution: '',
   institutionPreferenceIds: [],
+  coursePreferenceIds: [],
   studentNotes: '',
 };
+
+const coursePreferenceLabels = ['Most preferred', 'Second preference', 'Third preference'];
 
 const statusClass = {
   PENDING: 'bg-yellow-400/10 text-yellow-200 border-yellow-400/20',
@@ -76,10 +80,15 @@ const StudentDashboard = () => {
   const [requests, setRequests] = useState([]);
   const [documents, setDocuments] = useState([]);
   const [institutions, setInstitutions] = useState([]);
+  const [courses, setCourses] = useState([]);
   const [requestForm, setRequestForm] = useState(emptyRequest);
   const [showForm, setShowForm] = useState(false);
+  const [requestStep, setRequestStep] = useState('details');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const savingRequest = useRef(false);
+  const [coursesLoading, setCoursesLoading] = useState(false);
+  const [courseLoadError, setCourseLoadError] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [documentCategory, setDocumentCategory] = useState('ACADEMIC_RECORD');
@@ -95,11 +104,23 @@ const StudentDashboard = () => {
 
   const institutionTypesFor = (serviceType) => {
     if (serviceType === 'CAO_APPLICATION') return ['CAO'];
-    if (serviceType === 'TVET_APPLICATION') return ['TVET_COLLEGE', 'PUBLIC_TVET_COLLEGE'];
-    return ['UNIVERSITY', 'UNIVERSITY_OF_TECHNOLOGY', 'PRIVATE_HIGHER_EDUCATION_INSTITUTION'];
+    if (serviceType === 'TVET_APPLICATION') return ['PUBLIC_TVET_COLLEGE'];
+    return ['UNIVERSITY', 'UNIVERSITY_OF_TECHNOLOGY'];
   };
   const institutionChoices = institutions.filter((institution) =>
     institutionTypesFor(requestForm.serviceType).includes(institution.type));
+  const requestNeedsCoursePreferences = ['UNIVERSITY_APPLICATION', 'TVET_APPLICATION']
+    .includes(requestForm.serviceType);
+  const requiredCoursePreferenceCount = Math.min(3, courses.length);
+  const selectedCoursePreferenceIds = (requestForm.coursePreferenceIds || []).filter(Boolean);
+  const hasDistinctCoursePreferences = new Set(selectedCoursePreferenceIds).size
+    === selectedCoursePreferenceIds.length;
+  const coursePreferencesComplete = !requestNeedsCoursePreferences
+    || (Boolean(requestForm.institutionId)
+      && !coursesLoading
+      && !courseLoadError
+      && selectedCoursePreferenceIds.length === requiredCoursePreferenceCount
+      && hasDistinctCoursePreferences);
   const profileReady = Boolean(
     profile?.firstName?.trim()
       && profile?.lastName?.trim()
@@ -107,6 +128,7 @@ const StudentDashboard = () => {
       && profile?.phoneNumber?.trim()
       && profile?.email?.trim(),
   );
+  const canReviewRequest = profileReady && coursePreferencesComplete;
   const shouldSuggestLatestResults = ['Grade 11', 'Grade 12'].includes(profile?.gradeLevel);
 
   useEffect(() => {
@@ -117,6 +139,31 @@ const StudentDashboard = () => {
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
   }, [showForm, saving]);
+
+  useEffect(() => {
+    if (!requestNeedsCoursePreferences || !requestForm.institutionId) {
+      setCourses([]);
+      setCoursesLoading(false);
+      setCourseLoadError('');
+      return undefined;
+    }
+
+    let active = true;
+    setCourses([]);
+    setCourseLoadError('');
+    setCoursesLoading(true);
+    courseAPI.getByInstitution(requestForm.institutionId)
+      .then((response) => {
+        if (active) setCourses(response.data);
+      })
+      .catch((loadError) => {
+        if (active) setCourseLoadError(errorMessage(loadError));
+      })
+      .finally(() => {
+        if (active) setCoursesLoading(false);
+      });
+    return () => { active = false; };
+  }, [requestForm.institutionId, requestNeedsCoursePreferences]);
 
   useEffect(() => {
     if (!hasValidSession('STUDENT')) {
@@ -185,11 +232,6 @@ const StudentDashboard = () => {
     }
   };
 
-  const refreshRequests = async () => {
-    const response = await applicationRequestAPI.getByStudentId(user.studentId);
-    setRequests(response.data);
-  };
-
   const handleRequestChange = (event) => {
     const { name, value } = event.target;
     setRequestForm((current) => ({
@@ -199,39 +241,66 @@ const StudentDashboard = () => {
         institutionId: '',
         targetInstitution: '',
         institutionPreferenceIds: [],
+        coursePreferenceIds: [],
       } : {}),
       ...(name === 'institutionId' ? {
         institutionPreferenceIds: value ? [Number(value)] : [],
-      } : {}),
-      ...(name === 'targetInstitution' && current.serviceType === 'TVET_APPLICATION' ? {
-        institutionPreferenceIds: institutions
-          .filter((institution) => ['TVET_COLLEGE', 'PUBLIC_TVET_COLLEGE'].includes(institution.type)
-            && institution.name === value)
-          .map((institution) => institution.id),
+        coursePreferenceIds: [],
       } : {}),
     }));
+
+    if (name === 'serviceType' || name === 'institutionId') {
+      setCourses([]);
+      setCourseLoadError('');
+      setCoursesLoading(
+        name === 'institutionId'
+          ? Boolean(value) && ['UNIVERSITY_APPLICATION', 'TVET_APPLICATION'].includes(requestForm.serviceType)
+          : Boolean(requestForm.institutionId)
+            && ['UNIVERSITY_APPLICATION', 'TVET_APPLICATION'].includes(value),
+      );
+    }
+  };
+
+  const handleCoursePreferenceChange = (index, value) => {
+    setRequestForm((current) => {
+      const preferences = [...(current.coursePreferenceIds || [])];
+      while (preferences.length < 3) preferences.push('');
+      preferences[index] = value;
+      return { ...current, coursePreferenceIds: preferences };
+    });
   };
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+    if (requestStep === 'details') {
+      if (!canReviewRequest) return;
+      setError('');
+      setRequestStep('review');
+      return;
+    }
+    if (savingRequest.current) return;
+    savingRequest.current = true;
     setSaving(true);
     setError('');
     setNotice('');
 
     try {
-      await applicationRequestAPI.create({
+      const response = await applicationRequestAPI.create({
         ...requestForm,
         studentId: user.studentId,
         institutionId: requestForm.institutionId ? Number(requestForm.institutionId) : null,
         institutionPreferenceIds: requestForm.institutionPreferenceIds.map(Number),
+        coursePreferenceIds: selectedCoursePreferenceIds.map(Number),
       });
-      await refreshRequests();
+      setRequests((current) => [response.data, ...current]);
       setRequestForm(emptyRequest);
       setShowForm(false);
+      setRequestStep('details');
       setNotice('Your request has been sent to FuturePath for review.');
     } catch (submitError) {
       setError(errorMessage(submitError));
     } finally {
+      savingRequest.current = false;
       setSaving(false);
     }
   };
@@ -285,8 +354,9 @@ const StudentDashboard = () => {
     }
   };
 
-  const startNsfasRequest = () => {
-    setRequestForm({ ...emptyRequest, serviceType: 'NSFAS_GUIDANCE' });
+  const startRequest = (serviceType = 'UNIVERSITY_APPLICATION') => {
+    setRequestForm({ ...emptyRequest, serviceType });
+    setRequestStep('details');
     setError('');
     setNotice('');
     setShowForm(true);
@@ -340,7 +410,7 @@ const StudentDashboard = () => {
       </header>
 
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-        {error && (
+        {error && !showForm && (
           <div role="alert" className="mb-5 rounded-xl border border-red-500/40 bg-red-950/50 px-4 py-3 text-sm text-red-200">{error}</div>
         )}
         {notice && (
@@ -360,7 +430,7 @@ const StudentDashboard = () => {
                 Keep your documents in one place and follow every request you send to the FuturePath team.
               </p>
               <div className="mt-6 flex flex-wrap gap-3">
-                <button type="button" onClick={() => { setShowForm(true); setError(''); }} className="btn-primary inline-flex items-center gap-2">
+                <button type="button" onClick={() => startRequest()} className="btn-primary inline-flex items-center gap-2">
                   <Plus size={18} aria-hidden="true" /> Start a request
                 </button>
               </div>
@@ -380,7 +450,7 @@ const StudentDashboard = () => {
                 <h2 className="mt-1 text-xl font-semibold text-white">My requests</h2>
                 <p className="mt-1 text-sm text-gray-400">Your FuturePath team will review and update each request here.</p>
               </div>
-              <button type="button" onClick={() => { setShowForm(true); setError(''); }} className="btn-primary inline-flex items-center gap-2">
+              <button type="button" onClick={() => startRequest()} className="btn-primary inline-flex items-center gap-2">
                 <Plus size={18} aria-hidden="true" /> New request
               </button>
             </div>
@@ -390,7 +460,7 @@ const StudentDashboard = () => {
                 <FileText className="mx-auto mb-3 text-gray-500" size={34} aria-hidden="true" />
                 <h3 className="font-semibold text-white">No requests yet</h3>
                 <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-gray-400">Choose a service to ask FuturePath for application or NSFAS guidance.</p>
-                <button type="button" onClick={() => setShowForm(true)} className="btn-primary mt-5">Start a request</button>
+                <button type="button" onClick={() => startRequest()} className="btn-primary mt-5">Start a request</button>
               </div>
             ) : (
               <div className="space-y-4">
@@ -406,17 +476,16 @@ const StudentDashboard = () => {
                         {request.status?.replaceAll('_', ' ')}
                       </span>
                     </div>
-                    {request.courseChoice1 && (
-                      <div className="mt-4">
-                        <p className="text-xs uppercase tracking-wide text-gray-500">Course choices</p>
-                        <p className="mt-1 text-sm text-gray-200">{[request.courseChoice1, request.courseChoice2, request.courseChoice3].filter(Boolean).join(' · ')}</p>
-                      </div>
-                    )}
                     {request.institutionPreferences?.length > 0 && (
                       <PreferenceList label="Institutions selected" values={request.institutionPreferences} />
                     )}
                     {request.coursePreferences?.length > 0 && (
-                      <PreferenceList label="Courses selected" values={request.coursePreferences} />
+                          <CoursePreferenceList values={request.coursePreferences} />
+                        )}
+                        {!request.coursePreferences?.length && [request.courseChoice1, request.courseChoice2, request.courseChoice3].some(Boolean) && (
+                          <CoursePreferenceList
+                            values={[request.courseChoice1, request.courseChoice2, request.courseChoice3].filter(Boolean)}
+                          />
                     )}
                     <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 border-t border-white/10 pt-4 text-xs text-gray-400">
                       <span>
@@ -601,7 +670,7 @@ const StudentDashboard = () => {
               <article className="rounded-xl border border-indigo-400/25 bg-gradient-to-br from-indigo-500/15 to-transparent p-4">
                 <h3 className="font-medium text-white">Personal support, one step at a time</h3>
                 <p className="mt-2 text-sm text-gray-400">Ask questions, get help preparing your information, and follow your request from your portal.</p>
-                <button type="button" onClick={startNsfasRequest} className="btn-primary mt-4 w-full">
+                <button type="button" onClick={() => startRequest('NSFAS_GUIDANCE')} className="btn-primary mt-4 w-full">
                   Request NSFAS guidance
                 </button>
               </article>
@@ -622,56 +691,183 @@ const StudentDashboard = () => {
             aria-labelledby="request-title"
             className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-gray-700 bg-dark-card p-6 shadow-2xl sm:p-8"
           >
-            <h2 id="request-title" className="text-2xl font-bold text-white">Request assistance</h2>
-            <p className="mt-2 text-sm text-gray-400">Your profile details and request information will be shared with the FuturePath team.</p>
+            <h2 id="request-title" className="text-2xl font-bold text-white">
+              {requestStep === 'review' ? 'Review your request' : 'Request assistance'}
+            </h2>
+            <p className="mt-2 text-sm text-gray-400">
+              {requestStep === 'review'
+                ? 'Check your details and preferences before sending this request to FuturePath.'
+                : 'Your profile details and request information will be shared with the FuturePath team.'}
+            </p>
+            {error && (
+              <p role="alert" className="mt-4 rounded-lg border border-red-500/40 bg-red-950/40 p-3 text-sm text-red-200">
+                {error}
+              </p>
+            )}
             {!profileReady && (
               <p role="alert" className="mt-3 rounded-lg border border-amber-500/40 bg-amber-950/30 p-3 text-sm text-amber-200">
                 Complete your name, ID/passport, email, and cellphone details before sending a request.
               </p>
             )}
             <form onSubmit={handleSubmit} className="mt-6 space-y-5">
-              <div>
-                <label htmlFor="serviceType" className="mb-1.5 block text-sm font-medium text-gray-200">What do you need help with?</label>
-                <select id="serviceType" name="serviceType" value={requestForm.serviceType} onChange={handleRequestChange} className="input-field">
-                  {serviceOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-                </select>
-              </div>
+              {requestStep === 'details' ? (
+                <>
+                  <div>
+                    <label htmlFor="serviceType" className="mb-1.5 block text-sm font-medium text-gray-200">What do you need help with?</label>
+                    <select id="serviceType" name="serviceType" value={requestForm.serviceType} onChange={handleRequestChange} className="input-field">
+                      {serviceOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                    </select>
+                  </div>
 
-              {requestForm.serviceType === 'TVET_APPLICATION' ? (
-                <div>
-                  <label htmlFor="targetInstitution" className="mb-1.5 block text-sm font-medium text-gray-200">TVET college</label>
-                  <input id="targetInstitution" name="targetInstitution" value={requestForm.targetInstitution} onChange={handleRequestChange} className="input-field" placeholder="Enter the college name" required />
-                </div>
-              ) : ['UNIVERSITY_APPLICATION', 'CAO_APPLICATION'].includes(requestForm.serviceType) && (
-                <div>
-                  <label htmlFor="institutionId" className="mb-1.5 block text-sm font-medium text-gray-200">{requestForm.serviceType === 'CAO_APPLICATION' ? 'Application service' : 'University'}</label>
-                  <select id="institutionId" name="institutionId" value={requestForm.institutionId} onChange={handleRequestChange} className="input-field" required>
-                    <option value="">Select an option</option>
-                    {institutionChoices.map((institution) => (
-                      <option key={institution.id} value={institution.id}>{institution.name}</option>
-                    ))}
-                  </select>
-                </div>
+                  {['UNIVERSITY_APPLICATION', 'TVET_APPLICATION', 'CAO_APPLICATION'].includes(requestForm.serviceType) && (
+                    <div>
+                      <label htmlFor="institutionId" className="mb-1.5 block text-sm font-medium text-gray-200">
+                        {requestForm.serviceType === 'CAO_APPLICATION'
+                          ? 'Application service'
+                          : requestForm.serviceType === 'TVET_APPLICATION' ? 'Public TVET college' : 'Public university'}
+                      </label>
+                      <select
+                        id="institutionId"
+                        name="institutionId"
+                        value={requestForm.institutionId}
+                        onChange={handleRequestChange}
+                        className="input-field"
+                        required
+                        aria-describedby="institution-help"
+                      >
+                        <option value="">Select an option</option>
+                        {institutionChoices.map((institution) => (
+                          <option key={institution.id} value={institution.id}>{institution.name}</option>
+                        ))}
+                      </select>
+                      <p id="institution-help" className="mt-1.5 text-xs text-gray-400">
+                        {institutionChoices.length === 0
+                          ? 'No supported institutions are currently listed. Contact FuturePath for help.'
+                          : requestForm.serviceType === 'CAO_APPLICATION'
+                            ? 'Choose the existing CAO application service.'
+                            : 'Only supported public institutions are available in this request.'}
+                      </p>
+                    </div>
+                  )}
+
+                  {requestNeedsCoursePreferences && (
+                    <section className="space-y-4 rounded-xl border border-white/10 bg-white/[0.03] p-4 sm:p-5" aria-labelledby="course-preferences-title">
+                      <div>
+                        <h3 id="course-preferences-title" className="font-semibold text-white">Course preferences</h3>
+                        <p className="mt-1 text-sm text-gray-400">Choose up to three distinct courses offered by the selected institution.</p>
+                      </div>
+                      {coursesLoading && (
+                        <p role="status" className="text-sm text-indigo-200">Loading courses…</p>
+                      )}
+                      {courseLoadError && (
+                        <p role="alert" className="rounded-lg border border-red-500/30 bg-red-950/30 p-3 text-sm text-red-200">
+                          Could not load courses: {courseLoadError}
+                        </p>
+                      )}
+                      {!coursesLoading && !courseLoadError && requestForm.institutionId && courses.length === 0 && (
+                        <p className="rounded-lg border border-amber-400/20 bg-amber-400/5 p-3 text-sm text-amber-100">
+                          No course options are listed for this institution right now. You can still send your request without preferences; the FuturePath team can confirm available choices with you.
+                        </p>
+                      )}
+                      {courses.length > 0 && (
+                        <div className="grid gap-3 md:grid-cols-3">
+                          {coursePreferenceLabels.map((label, index) => {
+                            const selectionUnavailable = index >= requiredCoursePreferenceCount;
+                            return (
+                              <div key={label} className="rounded-xl border border-white/10 bg-dark-bg/70 p-3.5">
+                                <label htmlFor={`course-preference-${index + 1}`} className="mb-2 block text-sm font-medium text-gray-100">
+                                  {index + 1}. {label}
+                                </label>
+                                <select
+                                  id={`course-preference-${index + 1}`}
+                                  value={requestForm.coursePreferenceIds?.[index] || ''}
+                                  onChange={(event) => handleCoursePreferenceChange(index, event.target.value)}
+                                  disabled={coursesLoading || selectionUnavailable || Boolean(courseLoadError)}
+                                  required={!selectionUnavailable}
+                                  className="input-field text-sm disabled:cursor-not-allowed disabled:opacity-60"
+                                >
+                                  <option value="">
+                                    {selectionUnavailable ? 'Not available' : 'Select a course'}
+                                  </option>
+                                  {courses.map((course) => {
+                                    const courseId = String(course.id);
+                                    const selectedInAnotherPreference = selectedCoursePreferenceIds.includes(courseId)
+                                      && requestForm.coursePreferenceIds?.[index] !== courseId;
+                                    return (
+                                      <option key={course.id} value={courseId} disabled={selectedInAnotherPreference}>
+                                        {course.name}
+                                      </option>
+                                    );
+                                  })}
+                                </select>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                      {!coursesLoading && courses.length > 0 && selectedCoursePreferenceIds.length < requiredCoursePreferenceCount && (
+                        <p className="text-xs text-amber-200">
+                          Select all {requiredCoursePreferenceCount} available course{requiredCoursePreferenceCount === 1 ? '' : 's'} before continuing.
+                        </p>
+                      )}
+                    </section>
+                  )}
+
+                  <div>
+                    <label htmlFor="studentNotes" className="mb-1.5 block text-sm font-medium text-gray-200">Additional notes <span className="font-normal text-gray-500">(optional)</span></label>
+                    <p className="mb-2 text-xs text-gray-400">Share study interests, funding needs, or a question for the team.</p>
+                    <textarea id="studentNotes" name="studentNotes" value={requestForm.studentNotes} onChange={handleRequestChange} className="input-field" rows="3" maxLength={2000} placeholder="Add any details that will help us support your application." />
+                  </div>
+
+                  <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+                    <button type="button" onClick={closeRequestForm} className="btn-secondary">Cancel</button>
+                    <button type="submit" disabled={saving || !canReviewRequest} className="btn-primary disabled:cursor-not-allowed disabled:opacity-60">
+                      {coursesLoading ? 'Loading courses…' : !profileReady ? 'Complete your profile first' : 'Review request'}
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <dl className="grid gap-4 rounded-xl border border-white/10 bg-white/[0.03] p-4 sm:grid-cols-2 sm:p-5">
+                    <ProfileField label="Service" value={serviceLabel(requestForm.serviceType)} />
+                    <ProfileField
+                      label={requestForm.serviceType === 'NSFAS_GUIDANCE' ? 'Request type' : 'Institution'}
+                      value={requestForm.serviceType === 'NSFAS_GUIDANCE'
+                        ? 'NSFAS guidance from FuturePath'
+                        : institutionChoices.find((institution) => institution.id === Number(requestForm.institutionId))?.name}
+                    />
+                    <ProfileField label="Student" value={`${profile?.firstName || ''} ${profile?.lastName || ''}`.trim()} />
+                    <ProfileField label="Email" value={profile?.email} />
+                    <ProfileField label="Cellphone" value={profile?.phoneNumber} />
+                    <ProfileField label="ID / passport" value={profile?.idNumber} />
+                  </dl>
+                  {selectedCoursePreferenceIds.length > 0 && (
+                    <CoursePreferenceList
+                      values={selectedCoursePreferenceIds.map((courseId) =>
+                        courses.find((course) => String(course.id) === courseId)?.name || '')}
+                    />
+                  )}
+                  {requestForm.studentNotes && (
+                    <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
+                      <p className="text-xs uppercase tracking-wide text-gray-400">Additional notes</p>
+                      <p className="mt-2 whitespace-pre-wrap text-sm text-gray-200">{requestForm.studentNotes}</p>
+                    </div>
+                  )}
+                  {requestForm.serviceType === 'NSFAS_GUIDANCE' && (
+                    <p className="rounded-lg border border-indigo-400/20 bg-indigo-400/5 p-3 text-sm text-gray-300">
+                      This request goes to FuturePath for guidance. It does not submit an application to NSFAS.
+                    </p>
+                  )}
+                  <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+                    <button type="button" onClick={() => setRequestStep('details')} disabled={saving} className="btn-secondary">
+                      Back to details
+                    </button>
+                    <button type="submit" disabled={saving} className="btn-primary disabled:cursor-not-allowed disabled:opacity-60">
+                      {saving ? 'Sending request…' : 'Submit request'}
+                    </button>
+                  </div>
+                </>
               )}
-
-              {['UNIVERSITY_APPLICATION', 'TVET_APPLICATION'].includes(requestForm.serviceType) && (
-                <div className="space-y-4 rounded-lg border border-gray-700 p-4">
-                  <p className="text-sm text-gray-300">Choose the institution you need help with. You can add study interests in your notes.</p>
-                </div>
-              )}
-
-              <div>
-                <label htmlFor="studentNotes" className="mb-1.5 block text-sm font-medium text-gray-200">Additional notes <span className="font-normal text-gray-500">(optional)</span></label>
-                <p className="mb-2 text-xs text-gray-400">Share study interests, funding needs, or a question for the team.</p>
-                <textarea id="studentNotes" name="studentNotes" value={requestForm.studentNotes} onChange={handleRequestChange} className="input-field" rows="3" maxLength={2000} placeholder="Add any details that will help us support your application." />
-              </div>
-
-              <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-                <button type="button" onClick={closeRequestForm} className="btn-secondary">Cancel</button>
-                <button type="submit" disabled={saving || !profileReady} className="btn-primary disabled:opacity-60">
-                  {saving ? 'Sending…' : !profileReady ? 'Complete your profile first' : 'Send request'}
-                </button>
-              </div>
             </form>
           </section>
         </div>
@@ -698,6 +894,20 @@ const PreferenceList = ({ label, values }) => (
   <div className="mt-4">
     <p className="text-xs uppercase tracking-wide text-gray-500">{label}</p>
     <p className="mt-1 text-sm text-gray-200">{values.join(' · ')}</p>
+  </div>
+);
+
+const CoursePreferenceList = ({ values }) => (
+  <div className="mt-4 rounded-xl border border-white/10 bg-white/[0.03] p-4">
+    <p className="text-xs uppercase tracking-wide text-gray-400">Course preferences</p>
+    <ol className="mt-2 space-y-2">
+      {values.map((value, index) => (
+        <li key={`${index}-${value}`} className="flex gap-3 text-sm text-gray-200">
+          <span className="w-32 shrink-0 font-medium text-indigo-200">{coursePreferenceLabels[index]}</span>
+          <span>{value}</span>
+        </li>
+      ))}
+    </ol>
   </div>
 );
 

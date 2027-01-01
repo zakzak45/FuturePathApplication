@@ -45,6 +45,7 @@ public class ApplicationRequest {
             name = "application_request_courses",
             joinColumns = @JoinColumn(name = "request_id"),
             inverseJoinColumns = @JoinColumn(name = "course_id"))
+    @OrderColumn(name = "preference_order")
     private List<InstitutionCourse> coursePreferences = new ArrayList<>();
 
     @Enumerated(EnumType.STRING)

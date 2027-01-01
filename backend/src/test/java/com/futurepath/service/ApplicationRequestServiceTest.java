@@ -96,7 +96,8 @@ class ApplicationRequestServiceTest {
         InstitutionCourse course = new InstitutionCourse();
         course.setId(20L);
         course.setName("Computer Science");
-        course.setInstitution(second);
+        course.setInstitution(first);
+        when(courseRepository.countByInstitutionId(3L)).thenReturn(1L);
         when(courseRepository.findAllById(List.of(20L))).thenReturn(List.of(course));
         when(requestRepository.save(any(ApplicationRequest.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
@@ -111,12 +112,12 @@ class ApplicationRequestServiceTest {
         ApplicationRequestDTO created = service.createRequest(request);
 
         assertEquals(List.of("First University", "Second University"), created.getInstitutionPreferences());
-        assertEquals(List.of("Second University — Computer Science"), created.getCoursePreferences());
+        assertEquals(List.of("First University — Computer Science"), created.getCoursePreferences());
     }
 
     @ParameterizedTest
     @EnumSource(value = Institution.InstitutionType.class, names = {
-            "UNIVERSITY", "UNIVERSITY_OF_TECHNOLOGY", "PRIVATE_HIGHER_EDUCATION_INSTITUTION"
+            "UNIVERSITY", "UNIVERSITY_OF_TECHNOLOGY"
     })
     void acceptsSupportedUniversityTypes(Institution.InstitutionType type) {
         when(studentRepository.findById(7L)).thenReturn(Optional.of(validStudent()));
@@ -135,6 +136,122 @@ class ApplicationRequestServiceTest {
 
         assertEquals(type, institution.getType());
         assertEquals("Demo Institution", created.getInstitutionName());
+    }
+
+    @Test
+    void acceptsExplicitlyClassifiedPublicTvetColleges() {
+        when(studentRepository.findById(7L)).thenReturn(Optional.of(validStudent()));
+        Institution college = institution(3L, "Public TVET College");
+        college.setType(Institution.InstitutionType.PUBLIC_TVET_COLLEGE);
+        when(institutionRepository.findById(3L)).thenReturn(Optional.of(college));
+        when(requestRepository.save(any(ApplicationRequest.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        ApplicationRequestDTO request = new ApplicationRequestDTO();
+        request.setStudentId(7L);
+        request.setServiceType(ApplicationRequest.ServiceType.TVET_APPLICATION);
+        request.setInstitutionId(3L);
+
+        ApplicationRequestDTO created = service.createRequest(request);
+
+        assertEquals("Public TVET College", created.getInstitutionName());
+        assertEquals(List.of("Public TVET College"), created.getInstitutionPreferences());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Institution.InstitutionType.class, names = {
+            "TVET_COLLEGE", "PRIVATE_COLLEGE", "PRIVATE_HIGHER_EDUCATION_INSTITUTION", "UNIVERSITY"
+    })
+    void rejectsInstitutionsNotExplicitlyClassifiedAsPublicTvet(
+            Institution.InstitutionType type) {
+        when(studentRepository.findById(7L)).thenReturn(Optional.of(validStudent()));
+        Institution institution = institution(3L, "Unsupported College");
+        institution.setType(type);
+        when(institutionRepository.findById(3L)).thenReturn(Optional.of(institution));
+
+        ApplicationRequestDTO request = new ApplicationRequestDTO();
+        request.setStudentId(7L);
+        request.setServiceType(ApplicationRequest.ServiceType.TVET_APPLICATION);
+        request.setInstitutionId(3L);
+
+        assertThrows(IllegalArgumentException.class, () -> service.createRequest(request));
+        verify(requestRepository, never()).save(any());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Institution.InstitutionType.class, names = {
+            "PRIVATE_HIGHER_EDUCATION_INSTITUTION", "PRIVATE_COLLEGE", "TVET_COLLEGE", "PUBLIC_TVET_COLLEGE", "CAO"
+    })
+    void rejectsInstitutionsOutsideTheUniversityServiceTypes(Institution.InstitutionType type) {
+        when(studentRepository.findById(7L)).thenReturn(Optional.of(validStudent()));
+        Institution institution = institution(3L, "Unsupported Institution");
+        institution.setType(type);
+        when(institutionRepository.findById(3L)).thenReturn(Optional.of(institution));
+
+        ApplicationRequestDTO request = new ApplicationRequestDTO();
+        request.setStudentId(7L);
+        request.setServiceType(ApplicationRequest.ServiceType.UNIVERSITY_APPLICATION);
+        request.setInstitutionId(3L);
+
+        assertThrows(IllegalArgumentException.class, () -> service.createRequest(request));
+        verify(requestRepository, never()).save(any());
+    }
+
+    @Test
+    void rejectsDuplicateCoursePreferencesBeforeSaving() {
+        when(studentRepository.findById(7L)).thenReturn(Optional.of(validStudent()));
+        when(institutionRepository.findById(3L))
+                .thenReturn(Optional.of(institution(3L, "First University")));
+
+        ApplicationRequestDTO request = new ApplicationRequestDTO();
+        request.setStudentId(7L);
+        request.setServiceType(ApplicationRequest.ServiceType.UNIVERSITY_APPLICATION);
+        request.setInstitutionId(3L);
+        request.setCoursePreferenceIds(List.of(20L, 20L));
+
+        assertThrows(IllegalArgumentException.class, () -> service.createRequest(request));
+        verify(requestRepository, never()).save(any());
+        verify(courseRepository, never()).findAllById(any());
+    }
+
+    @Test
+    void rejectsCoursesFromAnotherInstitution() {
+        Institution selectedInstitution = institution(3L, "Selected University");
+        Institution otherInstitution = institution(4L, "Other University");
+        InstitutionCourse course = new InstitutionCourse();
+        course.setId(20L);
+        course.setName("Computer Science");
+        course.setInstitution(otherInstitution);
+        when(studentRepository.findById(7L)).thenReturn(Optional.of(validStudent()));
+        when(institutionRepository.findById(3L)).thenReturn(Optional.of(selectedInstitution));
+        when(courseRepository.countByInstitutionId(3L)).thenReturn(1L);
+        when(courseRepository.findAllById(List.of(20L))).thenReturn(List.of(course));
+
+        ApplicationRequestDTO request = new ApplicationRequestDTO();
+        request.setStudentId(7L);
+        request.setServiceType(ApplicationRequest.ServiceType.UNIVERSITY_APPLICATION);
+        request.setInstitutionId(3L);
+        request.setCoursePreferenceIds(List.of(20L));
+
+        assertThrows(IllegalArgumentException.class, () -> service.createRequest(request));
+        verify(requestRepository, never()).save(any());
+    }
+
+    @Test
+    void requiresEveryAvailableCourseWhenFewerThanThreeAreListed() {
+        when(studentRepository.findById(7L)).thenReturn(Optional.of(validStudent()));
+        when(institutionRepository.findById(3L))
+                .thenReturn(Optional.of(institution(3L, "First University")));
+        when(courseRepository.countByInstitutionId(3L)).thenReturn(2L);
+
+        ApplicationRequestDTO request = new ApplicationRequestDTO();
+        request.setStudentId(7L);
+        request.setServiceType(ApplicationRequest.ServiceType.UNIVERSITY_APPLICATION);
+        request.setInstitutionId(3L);
+        request.setCoursePreferenceIds(List.of(20L));
+
+        assertThrows(IllegalArgumentException.class, () -> service.createRequest(request));
+        verify(requestRepository, never()).save(any());
     }
 
     @Test

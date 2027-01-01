@@ -1,0 +1,205 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import StudentDashboard from './StudentDashboard';
+import {
+  applicationRequestAPI,
+  courseAPI,
+  institutionAPI,
+  studentAPI,
+  studentDocumentAPI,
+} from '../services/api';
+
+vi.mock('../services/api', () => ({
+  applicationRequestAPI: {
+    getByStudentId: vi.fn(),
+    create: vi.fn(),
+  },
+  authAPI: {
+    logout: vi.fn(),
+  },
+  courseAPI: {
+    getByInstitution: vi.fn(),
+  },
+  institutionAPI: {
+    getAll: vi.fn(),
+  },
+  studentAPI: {
+    getById: vi.fn(),
+    update: vi.fn(),
+  },
+  studentDocumentAPI: {
+    getByStudentId: vi.fn(),
+    upload: vi.fn(),
+    download: vi.fn(),
+  },
+}));
+
+vi.mock('../utils/auth', () => ({
+  clearSession: vi.fn(),
+  getStoredUser: () => ({
+    studentId: 7,
+    name: 'Casey Student',
+    email: 'casey@example.test',
+    role: 'STUDENT',
+  }),
+  hasValidSession: () => true,
+}));
+
+vi.mock('../utils/usePageMeta', () => ({ default: vi.fn() }));
+
+const profile = {
+  firstName: 'Casey',
+  lastName: 'Student',
+  idNumber: 'ID-700',
+  email: 'casey@example.test',
+  phoneNumber: '0712345678',
+  gradeLevel: 'Grade 12',
+};
+
+const institutions = [
+  { id: 10, name: 'Public University', type: 'UNIVERSITY' },
+  { id: 11, name: 'Technology University', type: 'UNIVERSITY_OF_TECHNOLOGY' },
+  { id: 12, name: 'Public TVET College', type: 'PUBLIC_TVET_COLLEGE' },
+  { id: 13, name: 'Private Institution', type: 'PRIVATE_HIGHER_EDUCATION_INSTITUTION' },
+  { id: 14, name: 'Unclassified TVET College', type: 'TVET_COLLEGE' },
+  { id: 15, name: 'Private College', type: 'PRIVATE_COLLEGE' },
+];
+
+const courses = [
+  { id: 21, name: 'Accounting' },
+  { id: 22, name: 'Biology' },
+  { id: 23, name: 'Computer Science' },
+  { id: 24, name: 'Economics' },
+];
+
+const renderDashboard = () => render(
+  <MemoryRouter>
+    <StudentDashboard />
+  </MemoryRouter>,
+);
+
+describe('StudentDashboard application requests', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    studentAPI.getById.mockResolvedValue({ data: profile });
+    applicationRequestAPI.getByStudentId.mockResolvedValue({ data: [] });
+    institutionAPI.getAll.mockResolvedValue({ data: institutions });
+    studentDocumentAPI.getByStudentId.mockResolvedValue({ data: [] });
+    courseAPI.getByInstitution.mockResolvedValue({ data: courses });
+    applicationRequestAPI.create.mockResolvedValue({
+      data: { id: 1, referenceNumber: 'FP12345678', serviceType: 'NSFAS_GUIDANCE' },
+    });
+  });
+
+  it('submits NSFAS guidance through the existing request flow and shows backend errors in the form', async () => {
+    renderDashboard();
+
+    fireEvent.click(await screen.findByRole('button', { name: /request nsfas guidance/i }));
+    const dialog = await screen.findByRole('dialog', { name: /request assistance/i });
+    fireEvent.click(within(dialog).getByRole('button', { name: /review request/i }));
+    expect(await within(dialog).findByText(/does not submit an application to nsfas/i)).toBeInTheDocument();
+
+    applicationRequestAPI.create.mockRejectedValueOnce({
+      response: { data: { message: 'NSFAS request could not be saved.' } },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: /submit request/i }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('NSFAS request could not be saved.');
+
+    applicationRequestAPI.create.mockResolvedValueOnce({
+      data: { id: 2, referenceNumber: 'FP87654321', serviceType: 'NSFAS_GUIDANCE' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: /submit request/i }));
+    await waitFor(() => expect(applicationRequestAPI.create).toHaveBeenCalledTimes(2));
+    expect(applicationRequestAPI.create).toHaveBeenLastCalledWith(expect.objectContaining({
+      studentId: 7,
+      serviceType: 'NSFAS_GUIDANCE',
+      institutionId: null,
+      institutionPreferenceIds: [],
+      coursePreferenceIds: [],
+    }));
+    expect(await screen.findByRole('status')).toHaveTextContent(/request has been sent to futurepath/i);
+  });
+
+  it('filters private institutions and reviews three distinct, replaceable course preferences in order', async () => {
+    renderDashboard();
+
+    fireEvent.click(await screen.findByRole('button', { name: /new request/i }));
+    const dialog = await screen.findByRole('dialog', { name: /request assistance/i });
+    const institutionSelect = within(dialog).getByLabelText(/public university/i);
+    expect(within(institutionSelect).queryByRole('option', { name: 'Private Institution' })).not.toBeInTheDocument();
+    fireEvent.change(institutionSelect, { target: { value: '10' } });
+
+    await waitFor(() => expect(courseAPI.getByInstitution).toHaveBeenCalledWith('10'));
+    const mostPreferred = within(dialog).getByLabelText('1. Most preferred');
+    const secondPreference = within(dialog).getByLabelText('2. Second preference');
+    const thirdPreference = within(dialog).getByLabelText('3. Third preference');
+    await waitFor(() => {
+      expect(within(mostPreferred).getByRole('option', { name: 'Accounting' })).toBeInTheDocument();
+    });
+
+    fireEvent.change(mostPreferred, { target: { value: '21' } });
+    expect(within(secondPreference).getByRole('option', { name: 'Accounting' })).toBeDisabled();
+    fireEvent.change(secondPreference, { target: { value: '22' } });
+    fireEvent.change(thirdPreference, { target: { value: '23' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: /review request/i }));
+
+    expect(await within(dialog).findByText('Accounting')).toBeInTheDocument();
+    expect(within(dialog).getByText('Biology')).toBeInTheDocument();
+    expect(within(dialog).getByText('Computer Science')).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /back to details/i }));
+    fireEvent.change(within(dialog).getByLabelText('2. Second preference'), {
+      target: { value: '24' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: /review request/i }));
+    fireEvent.click(within(dialog).getByRole('button', { name: /submit request/i }));
+
+    await waitFor(() => expect(applicationRequestAPI.create).toHaveBeenCalledWith(expect.objectContaining({
+      studentId: 7,
+      institutionId: 10,
+      institutionPreferenceIds: [10],
+      coursePreferenceIds: [21, 24, 23],
+    })));
+    expect(await screen.findByRole('status')).toHaveTextContent(/request has been sent to futurepath/i);
+  });
+
+  it('offers only explicitly classified public TVET colleges in the TVET request workflow', async () => {
+    renderDashboard();
+
+    fireEvent.click(await screen.findByRole('button', { name: /new request/i }));
+    const dialog = await screen.findByRole('dialog', { name: /request assistance/i });
+    fireEvent.change(within(dialog).getByLabelText(/what do you need help with/i), {
+      target: { value: 'TVET_APPLICATION' },
+    });
+
+    const collegeSelect = within(dialog).getByLabelText(/public tvet college/i);
+    expect(within(collegeSelect).getByRole('option', { name: 'Public TVET College' })).toBeInTheDocument();
+    expect(within(collegeSelect).queryByRole('option', { name: 'Unclassified TVET College' })).not.toBeInTheDocument();
+    expect(within(collegeSelect).queryByRole('option', { name: 'Private College' })).not.toBeInTheDocument();
+  });
+
+  it('prevents repeat submission while the request is in progress', async () => {
+    let resolveCreate;
+    applicationRequestAPI.create.mockReturnValueOnce(new Promise((resolve) => {
+      resolveCreate = resolve;
+    }));
+    renderDashboard();
+
+    fireEvent.click(await screen.findByRole('button', { name: /request nsfas guidance/i }));
+    const dialog = await screen.findByRole('dialog', { name: /request assistance/i });
+    fireEvent.click(within(dialog).getByRole('button', { name: /review request/i }));
+    const submitButton = within(dialog).getByRole('button', { name: /submit request/i });
+    fireEvent.click(submitButton);
+
+    await waitFor(() => expect(applicationRequestAPI.create).toHaveBeenCalledTimes(1));
+    expect(submitButton).toBeDisabled();
+    fireEvent.click(submitButton);
+    expect(applicationRequestAPI.create).toHaveBeenCalledTimes(1);
+
+    resolveCreate({
+      data: { id: 3, referenceNumber: 'FP11223344', serviceType: 'NSFAS_GUIDANCE' },
+    });
+    expect(await screen.findByRole('status')).toHaveTextContent(/request has been sent to futurepath/i);
+  });
+});

@@ -21,6 +21,8 @@ Request flow: JSON request → rate limit filter → Spring Security → bearer 
 
 Authentication is stateless: random 256-bit tokens are stored only as SHA-256 hashes in `auth_sessions` and expire after 8 hours. Accounts without an active session are rejected.
 
+Student application requests are ownership-checked against the authenticated student. University requests accept only `UNIVERSITY` and `UNIVERSITY_OF_TECHNOLOGY`; TVET requests accept only explicitly classified `PUBLIC_TVET_COLLEGE` records. Ambiguous `TVET_COLLEGE` records are not inferred to be public. Course preference IDs are validated against the selected institution and persisted in submitted order through `application_request_courses.preference_order`. NSFAS requests are FuturePath guidance requests and do not represent a direct NSFAS submission.
+
 ## Frontend (`frontend/`)
 
 - React Router routes are lazy-loaded. Public routes: `/`, `/login`, `/register`, `/verify-email`, `/forgot-password`, `/reset-password`, `/privacy`, `/cookies`. Role-gated routes: `/student/dashboard`, `/admin/dashboard`. Unknown URLs render a 404 page.
@@ -34,4 +36,4 @@ Authentication is stateless: random 256-bit tokens are stored only as SHA-256 ha
 
 ## Data integrity notes
 
-Hibernate creates/updates the schema in development; production schema changes are versioned with Flyway. `V6` decommissions legacy opportunity, bursary, APS and payment structures while retaining institutions, courses, general institution details, application links and application-request associations. It is destructive and must not be deployed until the production backup is verified and the migration is approved. Unique constraints exist on user email, student email, student ID/passport number, institution name/code, auth session token hash, reset token hash and verification token hash. Deleting a student removes their documents, requests, sessions and reset tokens in one transaction.
+Hibernate creates/updates the schema in development; production schema changes are versioned with Flyway. `V6` decommissions legacy opportunity, bursary, APS and payment structures while retaining institutions, courses, general institution details, application links and application-request associations. It is destructive and must not be deployed until the production backup is verified and the migration is approved. `V7` adds/backfills explicit course-preference ordering without deleting existing request associations; legacy associations had no stored order and receive a stable course-ID-based order. `V8` corrects seeded technology-university classifications only when both the known institution code and name match. Unique constraints exist on user email, student email, student ID/passport number, institution name/code, auth session token hash, reset token hash and verification token hash. Deleting a student removes their documents, requests, sessions and reset tokens in one transaction.
