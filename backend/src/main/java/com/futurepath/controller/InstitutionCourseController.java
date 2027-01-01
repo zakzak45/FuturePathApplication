@@ -24,20 +24,4 @@ public class InstitutionCourseController {
         return ResponseEntity.ok(courseService.getCoursesByInstitution(institutionId));
     }
 
-    @PostMapping
-    public ResponseEntity<InstitutionCourseDTO> createCourse(@RequestBody InstitutionCourseDTO dto) {
-        return ResponseEntity.ok(courseService.saveCourse(null, dto));
-    }
-
-    @PutMapping("/{id}")
-    public ResponseEntity<InstitutionCourseDTO> updateCourse(
-            @PathVariable Long id, @RequestBody InstitutionCourseDTO dto) {
-        return ResponseEntity.ok(courseService.saveCourse(id, dto));
-    }
-
-    @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deleteCourse(@PathVariable Long id) {
-        courseService.deleteCourse(id);
-        return ResponseEntity.noContent().build();
-    }
 }

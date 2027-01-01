@@ -46,11 +46,6 @@ public class ApplicationRequestController {
         return ResponseEntity.ok(requestService.getRequestsByStatus(status));
     }
     
-    @GetMapping("/pending-payments")
-    public ResponseEntity<List<ApplicationRequestDTO>> getPendingPayments() {
-        return ResponseEntity.ok(requestService.getPendingPayments());
-    }
-    
     @PostMapping
     public ResponseEntity<ApplicationRequestDTO> createRequest(
             @Valid @RequestBody ApplicationRequestDTO dto,
@@ -82,13 +77,6 @@ public class ApplicationRequestController {
             @RequestBody Map<String, String> body) {
         String adminName = body.get("adminName");
         return ResponseEntity.ok(requestService.assignAdmin(id, adminName));
-    }
-    
-    @PatchMapping("/{id}/payment")
-    public ResponseEntity<ApplicationRequestDTO> updatePaymentStatus(
-            @PathVariable Long id,
-            @RequestParam Boolean received) {
-        return ResponseEntity.ok(requestService.updatePaymentStatus(id, received));
     }
     
     @PatchMapping("/{id}/documents")

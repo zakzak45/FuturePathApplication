@@ -8,13 +8,11 @@ const MarketingHome = lazy(() => import('./pages/MarketingHome'));
 const Login = lazy(() => import('./pages/Login'));
 const PasswordReset = lazy(() => import('./pages/PasswordReset'));
 const VerifyEmail = lazy(() => import('./pages/VerifyEmail'));
-const PaymentSuccess = lazy(() => import('./pages/PaymentSuccess'));
 const StudentDashboard = lazy(() => import('./pages/StudentDashboard'));
 const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
 const PrivacyPolicy = lazy(() => import('./pages/PrivacyPolicy'));
 const CookiePolicy = lazy(() => import('./pages/CookiePolicy'));
 const NotFound = lazy(() => import('./pages/NotFound'));
-const Unsubscribe = lazy(() => import('./pages/Unsubscribe'));
 
 function PageFallback() {
   return (
@@ -49,10 +47,8 @@ function App() {
             <Route path="/forgot-password" element={<PasswordReset />} />
             <Route path="/reset-password" element={<PasswordReset />} />
             <Route path="/verify-email" element={<VerifyEmail />} />
-            <Route path="/student" element={<PaymentSuccess />} />
             <Route path="/privacy" element={<><Navbar /><PrivacyPolicy /><Footer /></>} />
             <Route path="/cookies" element={<><Navbar /><CookiePolicy /><Footer /></>} />
-            <Route path="/unsubscribe" element={<><Navbar /><Unsubscribe /><Footer /></>} />
             {/* eslint-disable-next-line jsx-a11y/aria-role */}
             <Route path="/student/dashboard" element={<RoleRoute role="STUDENT"><StudentDashboard /></RoleRoute>} />
             {/* eslint-disable-next-line jsx-a11y/aria-role */}

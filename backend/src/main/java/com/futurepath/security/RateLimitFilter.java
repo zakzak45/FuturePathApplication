@@ -111,7 +111,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
         if (path.startsWith("/api/auth/2fa/")) {
             return 10;
         }
-        if (path.startsWith("/api/application-requests") || path.startsWith("/api/payments/checkout")) {
+        if (path.startsWith("/api/application-requests")) {
             return DEFAULT_LIMIT;
         }
         return 0;

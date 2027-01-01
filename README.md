@@ -7,14 +7,13 @@ FuturePath helps Grade 12 learners and prospective students with university, TVE
 | Part | Stack | Location |
 | --- | --- | --- |
 | Frontend | React 18, Vite 5, Tailwind CSS 3, React Router 6, Axios | `frontend/` |
-| Backend | Java 21, Spring Boot 3.2, Spring Security, Spring Data JPA, Resilience4j, Stripe, Sentry | `backend/` |
+| Backend | Java 21, Spring Boot 3.2, Spring Security, Spring Data JPA, Sentry | `backend/` |
 | Database | H2 in memory by default, PostgreSQL via `DATABASE_URL` | Hibernate in dev, Flyway migrations in `prod` |
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for modules, request flows and data model.
 See [docs/SECURITY.md](docs/SECURITY.md) for security controls and known gaps.
 See [docs/EMAIL_VERIFICATION.md](docs/EMAIL_VERIFICATION.md) for registration and verification.
 See [docs/EMAIL_CONFIGURATION.md](docs/EMAIL_CONFIGURATION.md) for SMTP and business email setup.
-See [docs/UNIVERSITY_AVAILABILITY.md](docs/UNIVERSITY_AVAILABILITY.md) for application dates and ranking.
 See [docs/CI_CD_PREPARATION.md](docs/CI_CD_PREPARATION.md) for the proposed pipeline (not active).
 
 ## Local setup
@@ -40,10 +39,9 @@ Backend variables are documented in `backend/.env.local.example`. Key ones:
 
 - `DATABASE_URL` – JDBC or provider `postgres://` URL. Auto-normalised to JDBC with SSL for remote hosts.
 - `CORS_ALLOWED_ORIGINS` – comma-separated list of exact allowed frontend origins.
-- `FRONTEND_URL` – base URL used in password reset and Stripe redirect links.
+- `FRONTEND_URL` – base URL used in password reset and verification links.
 - `MAIL_*` – SMTP and sender identity for verification, reset and update emails.
 - `EMAIL_VERIFICATION_TTL_HOURS` – verification token lifetime in hours (default 24).
-- `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` – payments.
 - `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `SENTRY_TRACES_SAMPLE_RATE`, `SENTRY_PROFILE_SAMPLE_RATE` – monitoring. Sentry is off when the DSN is empty.
 - `FUTUREPATH_DEMO_ADMIN_EMAIL`, `FUTUREPATH_DEMO_ADMIN_PASSWORD` – optional initial admin.
 
@@ -72,8 +70,8 @@ cd frontend && npm test && npm run lint && npm run build
 
 ## Database
 
-Development and tests use Hibernate (`SPRING_JPA_HIBERNATE_DDL_AUTO=update`) on H2. The `prod` profile enables Flyway (`FLYWAY_ENABLED=true`) with `baseline-on-migrate` and `baseline-version=0`; migration `V1__email_verification_and_application_availability.sql` adds verification tables/columns and availability columns using `IF NOT EXISTS`, so existing production data is preserved. Set `SPRING_JPA_HIBERNATE_DDL_AUTO=validate` in production.
+Development and tests use Hibernate (`SPRING_JPA_HIBERNATE_DDL_AUTO=update`) on H2. Production enables Flyway and validates the schema. Migration `V6__decommission_legacy_features.sql` drops legacy APS, bursary, payment, admissions-date and notification structures while retaining institution/course records, general institution details, application links and request associations. Do not deploy V6 until its production effects are reviewed and a restorable database backup is verified. This migration has not been run as part of this cleanup.
 
 ## Tests
 
-Backend: `cd backend && mvn test` (60 tests). Frontend: `cd frontend && npm run lint && npm test && npm run build` (17 tests).
+Backend: `cd backend && mvn test` (52 tests). Frontend: `cd frontend && npm run lint && npm test && npm run build` (15 tests).
