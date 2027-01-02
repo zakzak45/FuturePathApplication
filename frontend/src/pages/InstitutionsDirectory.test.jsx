@@ -19,49 +19,61 @@ vi.mock('../utils/auth', () => ({
 vi.mock('../utils/usePageMeta', () => ({ default: vi.fn() }));
 
 const directoryResponse = {
-  content: [{
-    id: 1,
-    name: 'University of Johannesburg',
-    type: 'UNIVERSITY',
-    province: 'Gauteng',
-    city: 'Johannesburg',
-    websiteUrl: 'https://www.uj.ac.za/',
-    applicationUrl: 'https://www.uj.ac.za/admission-aid/apply/',
-    officialAdmissionsUrl: 'https://www.uj.ac.za/admission-aid/undergraduate/',
-    cycles: [{
-      id: 2,
-      applicationYear: 2026,
-      displayApplicationYear: 2027,
-      intakeYear: 2027,
-      cycleName: 'Undergraduate applications',
-      openingDate: '2026-04-01',
-      closingDate: '2026-10-31',
-      displayOpeningDate: '2027-04-01',
-      displayClosingDate: '2027-10-31',
-      expected: true,
-      status: 'EXPECTED_UPCOMING',
-      officialSourceUrl: 'https://www.uj.ac.za/admission-aid/undergraduate/',
-    }],
-    relevantCycle: {
-      id: 2,
-      applicationYear: 2026,
-      displayApplicationYear: 2027,
-      intakeYear: 2027,
-      cycleName: 'Undergraduate applications',
-      openingDate: '2026-04-01',
-      closingDate: '2026-10-31',
-      displayOpeningDate: '2027-04-01',
-      displayClosingDate: '2027-10-31',
-      expected: true,
-      status: 'EXPECTED_UPCOMING',
-      officialSourceUrl: 'https://www.uj.ac.za/admission-aid/undergraduate/',
+  content: [
+    {
+      id: 1,
+      name: 'University of Johannesburg',
+      type: 'UNIVERSITY',
+      province: 'Gauteng',
+      city: 'Johannesburg',
+      websiteUrl: 'https://www.uj.ac.za/',
+      applicationUrl: 'https://www.uj.ac.za/admission-aid/apply/',
+      officialAdmissionsUrl: 'https://www.uj.ac.za/admission-aid/undergraduate/',
+      cycles: [{
+        id: 2,
+        applicationYear: 2026,
+        displayApplicationYear: 2027,
+        intakeYear: 2027,
+        cycleName: 'Undergraduate applications',
+        openingDate: '2026-04-01',
+        closingDate: '2026-10-31',
+        displayOpeningDate: '2027-04-01',
+        displayClosingDate: '2027-10-31',
+        expected: true,
+        status: 'EXPECTED_UPCOMING',
+        officialSourceUrl: 'https://www.uj.ac.za/admission-aid/undergraduate/',
+      }],
+      relevantCycle: {
+        id: 2,
+        applicationYear: 2026,
+        displayApplicationYear: 2027,
+        intakeYear: 2027,
+        cycleName: 'Undergraduate applications',
+        openingDate: '2026-04-01',
+        closingDate: '2026-10-31',
+        displayOpeningDate: '2027-04-01',
+        displayClosingDate: '2027-10-31',
+        expected: true,
+        status: 'EXPECTED_UPCOMING',
+        officialSourceUrl: 'https://www.uj.ac.za/admission-aid/undergraduate/',
+      },
     },
-  }],
+    {
+      id: 2,
+      name: 'University of the Witwatersrand',
+      type: 'UNIVERSITY',
+      province: 'Gauteng',
+      city: 'Johannesburg',
+      websiteUrl: 'https://www.wits.ac.za/',
+      cycles: [],
+      relevantCycle: null,
+    },
+  ],
   page: 0,
   size: 12,
-  totalElements: 1,
+  totalElements: 2,
   totalPages: 1,
-  totalInstitutions: 1,
+  totalInstitutions: 2,
   openCount: 0,
   openingSoonCount: 0,
   closedCount: 0,
@@ -85,17 +97,21 @@ describe('InstitutionsDirectory', () => {
 
     expect(await screen.findByRole('heading', { name: 'Institutions & Colleges' })).toBeInTheDocument();
     expect(await screen.findByRole('heading', { name: 'University of Johannesburg' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'University of the Witwatersrand' })).toBeInTheDocument();
+    expect(screen.getAllByText('Johannesburg, Gauteng')).toHaveLength(2);
     expect(screen.getByText('Expected dates, based on 2026; not confirmed for this year.')).toBeInTheDocument();
     expect(screen.getByText(/Application year 2027 · Intake 2027/)).toBeInTheDocument();
     expect(screen.getByText('1 April 2027')).toBeInTheDocument();
     expect(screen.getByText('31 October 2027')).toBeInTheDocument();
     expect(screen.getByText('Unverified')).toBeInTheDocument();
+    expect(screen.getAllByText('Not announced')).toHaveLength(2);
     expect(institutionAPI.getDirectory).toHaveBeenCalledWith(expect.objectContaining({ page: 0, size: 12 }));
 
     expect(screen.queryByRole('link', { name: /apply on|apply through/i })).not.toBeInTheDocument();
-    const websiteLink = screen.getByRole('link', { name: /visit official website/i });
-    expect(websiteLink).toHaveAttribute('target', '_blank');
-    expect(websiteLink).toHaveAttribute('rel', 'noopener noreferrer');
+    const websiteLinks = screen.getAllByRole('link', { name: /visit official website/i });
+    expect(websiteLinks).toHaveLength(2);
+    expect(websiteLinks[0]).toHaveAttribute('target', '_blank');
+    expect(websiteLinks[0]).toHaveAttribute('rel', 'noopener noreferrer');
     expect(screen.queryByRole('link', { name: /view application information/i })).not.toBeInTheDocument();
     const sourceLink = screen.getByRole('link', { name: /official date source/i });
     expect(sourceLink).toHaveAttribute(
@@ -127,5 +143,25 @@ describe('InstitutionsDirectory', () => {
     await waitFor(() => expect(institutionAPI.getDirectory).toHaveBeenLastCalledWith(
       expect.objectContaining({ q: 'Cape', status: 'OPEN', intakeYear: '2027', page: 0, size: 12 }),
     ));
+
+    fireEvent.change(screen.getByLabelText('Institution type'), { target: { value: 'TVET_COLLEGE' } });
+    fireEvent.change(screen.getByLabelText('Province'), { target: { value: 'Gauteng' } });
+    await waitFor(() => expect(institutionAPI.getDirectory).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        q: 'Cape',
+        type: 'TVET_COLLEGE',
+        province: 'Gauteng',
+        status: 'OPEN',
+        intakeYear: '2027',
+        page: 0,
+        size: 12,
+      }),
+    ));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    await waitFor(() => expect(institutionAPI.getDirectory).toHaveBeenLastCalledWith({
+      page: 0,
+      size: 12,
+    }));
   });
 });

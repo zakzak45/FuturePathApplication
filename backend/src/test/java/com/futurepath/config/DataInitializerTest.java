@@ -135,6 +135,8 @@ class DataInitializerTest {
 
         dataInitializer.run();
 
+        assertEquals("Johannesburg", wits.getCity());
+        assertEquals("Gauteng", wits.getProvince());
         verify(institutionCourseRepository).saveAll(savedCourses.capture());
         List<InstitutionCourse> courses = StreamSupport.stream(savedCourses.getValue().spliterator(), false).toList();
         assertEquals(Set.of(

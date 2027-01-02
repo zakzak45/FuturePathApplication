@@ -18,11 +18,9 @@ const provinces = [
 ];
 
 const institutionTypes = [
-  ['UNIVERSITY', 'University (type not classified)'],
-  ['TRADITIONAL_UNIVERSITY', 'Traditional university'],
-  ['COMPREHENSIVE_UNIVERSITY', 'Comprehensive university'],
+  ['UNIVERSITY', 'University'],
   ['UNIVERSITY_OF_TECHNOLOGY', 'University of technology'],
-  ['PUBLIC_TVET_COLLEGE', 'TVET college'],
+  ['TVET_COLLEGE', 'TVET college'],
   ['OTHER_PUBLIC_TERTIARY_INSTITUTION', 'Other public tertiary institution'],
 ];
 
@@ -31,7 +29,6 @@ const statuses = [
   ['OPENING_SOON', 'Opening soon'],
   ['UPCOMING', 'Upcoming'],
   ['CLOSED', 'Closed'],
-  ['DATES_NOT_ANNOUNCED', 'Dates not announced'],
 ];
 
 const typeLabels = {
@@ -111,25 +108,24 @@ function VerificationLabel({ cycle }) {
 }
 
 function CycleDetails({ cycle }) {
-  if (!cycle) {
-    return <p className="mt-4 text-sm text-gray-400">Dates not announced.</p>;
-  }
-  const opening = formatDate(cycle.displayOpeningDate);
-  const closing = formatDate(cycle.displayClosingDate);
-  const sourceUrl = safeHttpUrl(cycle.officialSourceUrl);
+  const opening = formatDate(cycle?.displayOpeningDate);
+  const closing = formatDate(cycle?.displayClosingDate);
+  const sourceUrl = safeHttpUrl(cycle?.officialSourceUrl);
   return (
     <div className="mt-4 rounded-xl border border-white/5 bg-black/15 p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-sm font-semibold text-white">{cycle.cycleName}</p>
-          <p className="mt-1 text-xs text-gray-400">
-            Application year {cycle.displayApplicationYear}
-            {' · '}Intake {cycle.intakeYear}
-          </p>
+          <p className="text-sm font-semibold text-white">{cycle?.cycleName || 'Application dates'}</p>
+          {cycle && (
+            <p className="mt-1 text-xs text-gray-400">
+              Application year {cycle.displayApplicationYear}
+              {' · '}Intake {cycle.intakeYear}
+            </p>
+          )}
         </div>
         <div className="flex flex-col items-end gap-1">
-          <StatusBadge status={cycle.status} />
-          <VerificationLabel cycle={cycle} />
+          <StatusBadge status={cycle?.status || 'DATES_NOT_ANNOUNCED'} />
+          {cycle && <VerificationLabel cycle={cycle} />}
         </div>
       </div>
       <div className="mt-3 grid grid-cols-2 gap-3">
@@ -142,7 +138,7 @@ function CycleDetails({ cycle }) {
           <p className="mt-1 text-sm font-semibold text-gray-100">{closing || 'Not announced'}</p>
         </div>
       </div>
-      {cycle.expected && (
+      {cycle?.expected && (
         <p className="mt-2 text-xs leading-5 text-amber-100/80">
           Expected dates, based on 2026; not confirmed for this year.
         </p>
@@ -180,12 +176,7 @@ function InstitutionCard({ institution }) {
           {[institution.city, institution.province].filter(Boolean).join(', ')}
         </p>
       )}
-      {cycle ? <CycleDetails cycle={cycle} /> : (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm text-gray-400">Application dates not announced.</p>
-          <StatusBadge status="DATES_NOT_ANNOUNCED" />
-        </div>
-      )}
+      <CycleDetails cycle={cycle} />
       {institution.cycles?.length > 1 && (
         <details className="mt-3 text-sm">
           <summary className="cursor-pointer text-indigo-200 hover:text-white">
@@ -211,20 +202,31 @@ const InstitutionsDirectory = () => {
   const [filters, setFilters] = useState({
     q: '', type: '', province: '', status: '', intakeYear: '',
   });
+  const [debouncedQuery, setDebouncedQuery] = useState('');
   const [page, setPage] = useState(0);
   const [directory, setDirectory] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  useEffect(() => {
+    const timeout = window.setTimeout(() => setDebouncedQuery(filters.q), 250);
+    return () => window.clearTimeout(timeout);
+  }, [filters.q]);
+
   const loadDirectory = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      const params = {
-        page,
-        size: 12,
-        ...Object.fromEntries(Object.entries(filters).filter(([, value]) => value !== '')),
-      };
+      const params = { page, size: 12 };
+      if (debouncedQuery.trim()) params.q = debouncedQuery.trim();
+      for (const [name, value] of Object.entries({
+        type: filters.type,
+        province: filters.province,
+        status: filters.status,
+        intakeYear: filters.intakeYear,
+      })) {
+        if (value) params[name] = value;
+      }
       const response = await institutionAPI.getDirectory(params);
       setDirectory(response.data);
     } catch (loadError) {
@@ -232,7 +234,7 @@ const InstitutionsDirectory = () => {
     } finally {
       setLoading(false);
     }
-  }, [filters, page]);
+  }, [debouncedQuery, filters.intakeYear, filters.province, filters.status, filters.type, page]);
 
   useEffect(() => { loadDirectory(); }, [loadDirectory]);
 
@@ -240,6 +242,11 @@ const InstitutionsDirectory = () => {
     setPage(0);
     setFilters((current) => ({ ...current, [name]: value }));
   };
+  const clearFilters = () => {
+    setPage(0);
+    setFilters({ q: '', type: '', province: '', status: '', intakeYear: '' });
+  };
+  const hasFilters = Object.values(filters).some(Boolean);
 
   const handleLogout = async () => {
     try {
@@ -319,6 +326,17 @@ const InstitutionsDirectory = () => {
               </select>
             </label>
           </div>
+          {hasFilters && (
+            <div className="mt-3 flex justify-end">
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="text-sm font-medium text-indigo-200 underline decoration-indigo-200/40 underline-offset-4 transition hover:text-white"
+              >
+                Clear filters
+              </button>
+            </div>
+          )}
         </section>
 
         <section aria-label="Directory overview" className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">

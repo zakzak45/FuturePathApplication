@@ -143,7 +143,7 @@ public class DataInitializer implements CommandLineRunner {
                 createInstitution("Tshwane University of Technology", "TUT", Institution.InstitutionType.UNIVERSITY_OF_TECHNOLOGY),
                 createInstitution("University of Limpopo", "UL", Institution.InstitutionType.UNIVERSITY),
                 createInstitution("University of Cape Town", "UCT", Institution.InstitutionType.UNIVERSITY),
-                createInstitution("University of the Witwatersrand", "WITS", Institution.InstitutionType.UNIVERSITY),
+                createWitsInstitution(),
                 createInstitution("Cape Peninsula University of Technology", "CPUT", Institution.InstitutionType.UNIVERSITY_OF_TECHNOLOGY),
                 createInstitution("University of KwaZulu-Natal", "UKZN", Institution.InstitutionType.UNIVERSITY),
                 createInstitution("Durban University of Technology", "DUT", Institution.InstitutionType.UNIVERSITY_OF_TECHNOLOGY),
@@ -200,7 +200,27 @@ public class DataInitializer implements CommandLineRunner {
             institutionRepository.saveAll(missing);
         }
 
-        institutionRepository.findByCode("WITS").ifPresent(this::seedWitsCourses);
+        institutionRepository.findByCode("WITS").ifPresent(wits -> {
+            ensureWitsLocation(wits);
+            seedWitsCourses(wits);
+        });
+    }
+
+    private Institution createWitsInstitution() {
+        Institution institution = createInstitution(
+                "University of the Witwatersrand", "WITS", Institution.InstitutionType.UNIVERSITY);
+        institution.setCity("Johannesburg");
+        institution.setProvince("Gauteng");
+        return institution;
+    }
+
+    private void ensureWitsLocation(Institution institution) {
+        if ("Johannesburg".equals(institution.getCity()) && "Gauteng".equals(institution.getProvince())) {
+            return;
+        }
+        institution.setCity("Johannesburg");
+        institution.setProvince("Gauteng");
+        institutionRepository.save(institution);
     }
 
     private void seedWitsCourses(Institution institution) {
