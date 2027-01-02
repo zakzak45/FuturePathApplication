@@ -107,7 +107,7 @@ function VerificationLabel({ cycle }) {
   );
 }
 
-function CycleDetails({ cycle }) {
+function CycleDetails({ cycle, intakeYear }) {
   const opening = formatDate(cycle?.displayOpeningDate);
   const closing = formatDate(cycle?.displayClosingDate);
   const sourceUrl = safeHttpUrl(cycle?.officialSourceUrl);
@@ -122,6 +122,7 @@ function CycleDetails({ cycle }) {
               {' · '}Intake {cycle.intakeYear}
             </p>
           )}
+          {!cycle && <p className="mt-1 text-xs text-gray-400">Intake {intakeYear}</p>}
         </div>
         <div className="flex flex-col items-end gap-1">
           <StatusBadge status={cycle?.status || 'DATES_NOT_ANNOUNCED'} />
@@ -131,17 +132,15 @@ function CycleDetails({ cycle }) {
       <div className="mt-3 grid grid-cols-2 gap-3">
         <div className="rounded-lg bg-white/[0.03] p-3">
           <p className="text-[11px] font-medium uppercase tracking-wide text-gray-400">Opening date</p>
-          <p className="mt-1 text-sm font-semibold text-gray-100">{opening || 'Not announced'}</p>
+          <p className="mt-1 text-sm font-semibold text-gray-100">{opening || 'Not yet announced'}</p>
         </div>
         <div className="rounded-lg bg-white/[0.03] p-3">
           <p className="text-[11px] font-medium uppercase tracking-wide text-gray-400">Closing date</p>
-          <p className="mt-1 text-sm font-semibold text-gray-100">{closing || 'Not announced'}</p>
+          <p className="mt-1 text-sm font-semibold text-gray-100">{closing || 'Not yet announced'}</p>
         </div>
       </div>
-      {cycle?.expected && (
-        <p className="mt-2 text-xs leading-5 text-amber-100/80">
-          Expected dates, based on 2026; not confirmed for this year.
-        </p>
+      {cycle?.status === 'CLOSED' && !cycle.expected && (
+        <p className="mt-2 text-xs text-gray-400">Historical application window.</p>
       )}
       {sourceUrl && (
         <a
@@ -157,8 +156,9 @@ function CycleDetails({ cycle }) {
   );
 }
 
-function InstitutionCard({ institution }) {
+function InstitutionCard({ institution, targetIntakeYear }) {
   const cycle = institution.relevantCycle;
+  const otherCycles = (institution.cycles || []).filter((item) => item.id !== cycle?.id);
   return (
     <article className="flex h-full flex-col rounded-2xl border border-white/10 bg-dark-card p-5 transition duration-200 hover:-translate-y-0.5 hover:border-indigo-300/30 hover:shadow-xl hover:shadow-black/10 sm:p-6">
       <div className="flex items-start gap-3">
@@ -176,21 +176,31 @@ function InstitutionCard({ institution }) {
           {[institution.city, institution.province].filter(Boolean).join(', ')}
         </p>
       )}
-      <CycleDetails cycle={cycle} />
-      {institution.cycles?.length > 1 && (
+      <CycleDetails cycle={cycle} intakeYear={targetIntakeYear} />
+      {otherCycles.length > 0 && (
         <details className="mt-3 text-sm">
           <summary className="cursor-pointer text-indigo-200 hover:text-white">
-            View {institution.cycles.length - 1} other application {institution.cycles.length === 2 ? 'cycle' : 'cycles'}
+            View {otherCycles.length} other application {otherCycles.length === 1 ? 'cycle' : 'cycles'}
           </summary>
           <div className="space-y-2">
-            {institution.cycles.filter((item) => item.id !== cycle?.id).map((otherCycle) => (
-              <CycleDetails key={otherCycle.id} cycle={otherCycle} />
+            {otherCycles.map((otherCycle) => (
+              <CycleDetails key={otherCycle.id} cycle={otherCycle} intakeYear={otherCycle.intakeYear} />
             ))}
           </div>
         </details>
       )}
       <div className="mt-auto flex flex-wrap gap-2 pt-5">
         <ExternalAction href={institution.websiteUrl}>Visit official website</ExternalAction>
+        {institution.applicationUrl && (
+          <ExternalAction href={institution.applicationUrl}>
+            {institution.applicationPortalName
+              ? `Apply via ${institution.applicationPortalName}`
+              : 'Apply on official portal'}
+          </ExternalAction>
+        )}
+        {!institution.applicationUrl && institution.officialAdmissionsUrl && (
+          <ExternalAction href={institution.officialAdmissionsUrl}>Admissions information</ExternalAction>
+        )}
       </div>
     </article>
   );
@@ -368,7 +378,13 @@ const InstitutionsDirectory = () => {
           ) : !error && directory?.content?.length ? (
             <>
               <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                {directory.content.map((institution) => <InstitutionCard key={institution.id} institution={institution} />)}
+                {directory.content.map((institution) => (
+                  <InstitutionCard
+                    key={institution.id}
+                    institution={institution}
+                    targetIntakeYear={filters.intakeYear || directory.targetIntakeYear}
+                  />
+                ))}
               </div>
               {directory.totalPages > 1 && (
                 <nav aria-label="Institution pages" className="mt-6 flex items-center justify-between gap-4">

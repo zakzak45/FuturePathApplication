@@ -132,7 +132,7 @@ const StudentDashboard = () => {
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileError, setProfileError] = useState('');
   const [profileNotice, setProfileNotice] = useState('');
-  const nsfasCycles = (nsfasInfo?.cycles || []).filter((cycle) => cycle.intakeYear !== 2026);
+  const nsfasCycles = nsfasInfo?.cycles || [];
 
   const institutionTypesFor = (serviceType) => {
     if (serviceType === 'CAO_APPLICATION') return ['CAO'];
@@ -696,11 +696,21 @@ const StudentDashboard = () => {
                       NSFAS official website <ExternalLink size={13} aria-hidden="true" />
                     </a>
                 )}
+                {safeHttpUrl(nsfasInfo?.applicationPortalUrl) && (
+                  <a
+                    href={safeHttpUrl(nsfasInfo.applicationPortalUrl)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-white/10 px-3 py-2 text-xs font-medium text-gray-200 transition hover:border-indigo-300/40 hover:bg-white/5 hover:text-white"
+                  >
+                    NSFAS application portal <ExternalLink size={13} aria-hidden="true" />
+                  </a>
+                )}
               </div>
               {nsfasError && <p role="alert" className="mb-3 text-sm text-red-200">{nsfasError}</p>}
               {nsfasLoading ? (
                 <div role="status" aria-label="Loading NSFAS dates" className="skeleton h-24 rounded-xl" />
-              ) : nsfasCycles.length ? (
+              ) : nsfasCycles.length || nsfasInfo?.unannouncedIntakeYear ? (
                 <div className="mb-4 space-y-3">
                   {nsfasCycles.map((cycle) => {
                     const expected = cycle.expected;
@@ -726,13 +736,13 @@ const StudentDashboard = () => {
                           <div className="rounded-lg bg-white/[0.03] p-3">
                             <p className="text-[11px] font-medium uppercase tracking-wide text-gray-400">Opening date</p>
                             <p className="mt-1 text-sm font-semibold text-gray-100">
-                              {formatCycleDate(cycle.displayOpeningDate) || 'Not announced'}
+                              {formatCycleDate(cycle.displayOpeningDate) || 'Not yet announced'}
                             </p>
                           </div>
                           <div className="rounded-lg bg-white/[0.03] p-3">
                             <p className="text-[11px] font-medium uppercase tracking-wide text-gray-400">Closing date</p>
                             <p className="mt-1 text-sm font-semibold text-gray-100">
-                              {formatCycleDate(cycle.displayClosingDate) || 'Not announced'}
+                              {formatCycleDate(cycle.displayClosingDate) || 'Not yet announced'}
                             </p>
                           </div>
                         </div>
@@ -741,12 +751,9 @@ const StudentDashboard = () => {
                             ? `Verified ${formatCycleDate(cycle.lastVerifiedAt)}`
                             : 'Unverified'}
                         </p>
-                        {expected && (
-                          <p className="mt-2 text-xs leading-5 text-amber-100/80">
-                            Expected dates, based on 2026; these dates are not confirmed. Check the official NSFAS website.
-                          </p>
+                        {cycle.status === 'CLOSED' && !expected && (
+                          <p className="mt-2 text-xs text-gray-500">Historical application window.</p>
                         )}
-                        {cycle.status === 'CLOSED' && <p className="mt-2 text-xs text-gray-500">Historical application window.</p>}
                         {safeHttpUrl(cycle.officialSourceUrl) && (
                           <a
                             href={safeHttpUrl(cycle.officialSourceUrl)}
@@ -760,6 +767,32 @@ const StudentDashboard = () => {
                       </article>
                     );
                   })}
+                  {nsfasInfo?.unannouncedIntakeYear && (
+                    <article className="rounded-xl border border-white/5 bg-black/15 p-4">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <h3 className="font-medium text-white">Academic year {nsfasInfo.unannouncedIntakeYear}</h3>
+                          <p className="mt-1 text-xs text-gray-400">Application dates have not been published.</p>
+                        </div>
+                        <span className="rounded-full border border-gray-500/30 bg-gray-500/10 px-2.5 py-1 text-xs font-semibold text-gray-300">
+                          Dates not announced
+                        </span>
+                      </div>
+                      <div className="mt-3 grid grid-cols-2 gap-3">
+                        <div className="rounded-lg bg-white/[0.03] p-3">
+                          <p className="text-[11px] font-medium uppercase tracking-wide text-gray-400">Opening date</p>
+                          <p className="mt-1 text-sm font-semibold text-gray-100">Not yet announced</p>
+                        </div>
+                        <div className="rounded-lg bg-white/[0.03] p-3">
+                          <p className="text-[11px] font-medium uppercase tracking-wide text-gray-400">Closing date</p>
+                          <p className="mt-1 text-sm font-semibold text-gray-100">Not yet announced</p>
+                        </div>
+                      </div>
+                      <p className="mt-2 text-xs leading-5 text-gray-400">
+                        Check NSFAS&apos;s official website for a verified announcement.
+                      </p>
+                    </article>
+                  )}
                 </div>
               ) : !nsfasError ? (
                 <p className="mb-4 rounded-xl border border-white/5 bg-black/15 p-4 text-sm text-gray-300">

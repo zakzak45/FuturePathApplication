@@ -1,6 +1,7 @@
 package com.futurepath.config;
 
 import com.futurepath.entity.Institution;
+import com.futurepath.entity.InstitutionApplicationCycle;
 import com.futurepath.entity.InstitutionCourse;
 import com.futurepath.entity.User;
 import com.futurepath.repository.InstitutionCourseRepository;
@@ -26,9 +27,11 @@ import java.util.stream.StreamSupport;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -137,6 +140,9 @@ class DataInitializerTest {
 
         assertEquals("Johannesburg", wits.getCity());
         assertEquals("Gauteng", wits.getProvince());
+        assertEquals("https://www.wits.ac.za/", wits.getWebsiteUrl());
+        assertEquals("https://www.wits.ac.za/applications/", wits.getApplicationUrl());
+        assertEquals("https://www.wits.ac.za/undergraduate/apply-to-wits/", wits.getOfficialAdmissionsUrl());
         verify(institutionCourseRepository).saveAll(savedCourses.capture());
         List<InstitutionCourse> courses = StreamSupport.stream(savedCourses.getValue().spliterator(), false).toList();
         assertEquals(Set.of(
@@ -145,6 +151,27 @@ class DataInitializerTest {
                 "Bachelor of Commerce (Economics)"
         ), courses.stream().map(InstitutionCourse::getName).collect(Collectors.toSet()));
         assertTrue(courses.stream().allMatch(course -> course.getInstitution() == wits));
+
+        ArgumentCaptor<InstitutionApplicationCycle> savedCycles =
+                ArgumentCaptor.forClass(InstitutionApplicationCycle.class);
+        verify(cycleRepository, atLeastOnce()).save(savedCycles.capture());
+        InstitutionApplicationCycle witsCycle = savedCycles.getAllValues().stream()
+                .filter(cycle -> cycle.getInstitution() == wits)
+                .findFirst()
+                .orElseThrow();
+        assertEquals(2027, witsCycle.getApplicationYear());
+        assertEquals(2028, witsCycle.getIntakeYear());
+        assertEquals("Undergraduate applications", witsCycle.getCycleName());
+        assertEquals(java.time.LocalDate.of(2027, 3, 1), witsCycle.getOpeningDate());
+        assertNull(witsCycle.getClosingDate());
+        assertEquals("https://www.wits.ac.za/undergraduate/apply-to-wits/", witsCycle.getOfficialSourceUrl());
+        List<InstitutionApplicationCycle> nsfasCycles = savedCycles.getAllValues().stream()
+                .filter(cycle -> cycle.getOwnerType() == InstitutionApplicationCycle.OwnerType.NSFAS)
+                .toList();
+        assertTrue(nsfasCycles.stream().anyMatch(cycle ->
+                cycle.getApplicationYear() == 2025 && cycle.getIntakeYear() == 2026));
+        assertTrue(nsfasCycles.stream().anyMatch(cycle ->
+                cycle.getApplicationYear() == 2026 && cycle.getIntakeYear() == 2027));
     }
 
     @Test

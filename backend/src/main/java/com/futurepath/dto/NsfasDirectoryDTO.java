@@ -6,5 +6,6 @@ public record NsfasDirectoryDTO(
         String officialWebsiteUrl,
         String applicationPortalUrl,
         String informationMessage,
-        List<InstitutionCycleDTO> cycles
+        List<InstitutionCycleDTO> cycles,
+        Integer unannouncedIntakeYear
 ) {}

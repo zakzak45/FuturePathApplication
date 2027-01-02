@@ -177,7 +177,8 @@ class StudentDocumentSecurityIntegrationTest {
         mockMvc.perform(get("/api/institutions/nsfas")
                         .header("Authorization", bearer(studentToken)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.applicationPortalUrl").value("https://my.nsfas.org.za/Application/selfservice.jsp"));
+                .andExpect(jsonPath("$.applicationPortalUrl").value("https://my.nsfas.org.za/"))
+                .andExpect(jsonPath("$.unannouncedIntakeYear").value(2028));
 
         mockMvc.perform(get("/api/institutions/directory"))
                 .andExpect(status().isUnauthorized());

@@ -22,7 +22,6 @@ import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -47,21 +46,23 @@ public class InstitutionCycleService {
 
     @Transactional(readOnly = true)
     public NsfasDirectoryDTO getNsfasDirectory() {
+        List<InstitutionCycleDTO> cycles = getNsfasCycles();
+        int targetIntakeYear = LocalDate.now(clock).getYear() + 1;
+        Integer unannouncedIntakeYear = cycles.stream()
+                .anyMatch(cycle -> cycle.intakeYear() == targetIntakeYear)
+                ? null : targetIntakeYear;
         return new NsfasDirectoryDTO("https://www.nsfas.org.za/",
-                "https://my.nsfas.org.za/Application/selfservice.jsp",
+                "https://my.nsfas.org.za/",
                 "Check the official NSFAS site for eligibility, supporting documents and current application guidance.",
-                getNsfasCycles());
+                cycles, unannouncedIntakeYear);
     }
 
     @Transactional(readOnly = true)
     public List<InstitutionCycleDTO> getAdminCycles(boolean archived) {
         List<InstitutionApplicationCycle> cycles = cycleRepository.findAll();
-        Set<String> officialScopes = cycles.stream().filter(cycle -> !cycle.isArchived())
-                .filter(cycle -> cycle.getApplicationYear() == LocalDate.now(clock).getYear())
-                .map(this::scope).collect(java.util.stream.Collectors.toSet());
         return cycles.stream()
                 .filter(cycle -> cycle.isArchived() == archived)
-                .map(cycle -> toDto(cycle, !archived && isExpected(cycle, officialScopes)))
+                .map(this::toDto)
                 .sorted(Comparator.comparing(InstitutionCycleDTO::applicationYear).reversed()
                         .thenComparing(InstitutionCycleDTO::cycleName))
                 .toList();
@@ -73,13 +74,14 @@ public class InstitutionCycleService {
         InstitutionApplicationCycle cycle = new InstitutionApplicationCycle();
         apply(cycle, request);
         cycle.setArchived(false);
-        if (cycleRepository.findFirstByOwnerKeyAndApplicationYearAndIntakeYearAndCycleTypeAndArchivedFalse(
-                cycle.getOwnerKey(), cycle.getApplicationYear(), cycle.getIntakeYear(), cycle.getCycleType()).isPresent()) {
-            throw new IllegalArgumentException("An active cycle with this owner, year, intake, and type already exists.");
+        if (cycleRepository.findFirstByOwnerKeyAndApplicationYearAndIntakeYearAndCycleTypeAndCycleNameIgnoreCaseAndArchivedFalse(
+                cycle.getOwnerKey(), cycle.getApplicationYear(), cycle.getIntakeYear(),
+                cycle.getCycleType(), cycle.getCycleName()).isPresent()) {
+            throw new IllegalArgumentException("An active cycle with this owner, year, intake, type, and name already exists.");
         }
         InstitutionApplicationCycle saved = cycleRepository.save(cycle);
         recordHistory(saved, actorId, "CREATED", null);
-        return toDto(saved, isExpected(saved));
+        return toDto(saved);
     }
 
     @Transactional
@@ -92,14 +94,15 @@ public class InstitutionCycleService {
         validate(request);
         String previous = snapshot(cycle);
         apply(cycle, request);
-        if (cycleRepository.findFirstByOwnerKeyAndApplicationYearAndIntakeYearAndCycleTypeAndArchivedFalse(
-                cycle.getOwnerKey(), cycle.getApplicationYear(), cycle.getIntakeYear(), cycle.getCycleType())
+        if (cycleRepository.findFirstByOwnerKeyAndApplicationYearAndIntakeYearAndCycleTypeAndCycleNameIgnoreCaseAndArchivedFalse(
+                cycle.getOwnerKey(), cycle.getApplicationYear(), cycle.getIntakeYear(),
+                cycle.getCycleType(), cycle.getCycleName())
                 .filter(existing -> !existing.getId().equals(id)).isPresent()) {
-            throw new IllegalArgumentException("An active cycle with this owner, year, intake, and type already exists.");
+            throw new IllegalArgumentException("An active cycle with this owner, year, intake, type, and name already exists.");
         }
         InstitutionApplicationCycle saved = cycleRepository.save(cycle);
         recordHistory(saved, actorId, "UPDATED", previous);
-        return toDto(saved, isExpected(saved));
+        return toDto(saved);
     }
 
     @Transactional
@@ -130,10 +133,8 @@ public class InstitutionCycleService {
                 || request.intakeYear() < 2000 || request.intakeYear() > 2200) {
             throw new IllegalArgumentException("Application and intake years must be between 2000 and 2200.");
         }
-        if ((request.openingDate() == null) != (request.closingDate() == null)) {
-            throw new IllegalArgumentException("Provide both opening and closing dates, or leave both unannounced.");
-        }
-        if (request.openingDate() != null && request.closingDate().isBefore(request.openingDate())) {
+        if (request.openingDate() != null && request.closingDate() != null
+                && request.closingDate().isBefore(request.openingDate())) {
             throw new IllegalArgumentException("Closing date cannot be before opening date.");
         }
         validateUrl(request.officialSourceUrl(), "Official source");
@@ -208,39 +209,16 @@ public class InstitutionCycleService {
     }
 
     private List<InstitutionCycleDTO> toDtos(List<InstitutionApplicationCycle> cycles) {
-        Set<String> officialScopes = cycleRepository.findByArchivedFalseAndApplicationYear(LocalDate.now(clock).getYear())
-                .stream().map(this::scope).collect(java.util.stream.Collectors.toSet());
         return cycles.stream()
-                .map(cycle -> toDto(cycle, isExpected(cycle, officialScopes)))
+                .map(this::toDto)
                 .sorted(cycleOrder())
                 .toList();
     }
 
-    private boolean isExpected(InstitutionApplicationCycle cycle, Set<String> officialScopes) {
-        return cycle.getApplicationYear() == LocalDate.now(clock).getYear() - 1
-                && cycle.getOpeningDate() != null && !officialScopes.contains(scope(cycle));
-    }
-
-    private String scope(InstitutionApplicationCycle cycle) {
-        return cycle.getOwnerKey() + ":" + cycle.getCycleType();
-    }
-
-    private boolean isExpected(InstitutionApplicationCycle cycle) {
-        Set<String> officialScopes = cycleRepository
-                .findByArchivedFalseAndApplicationYear(LocalDate.now(clock).getYear())
-                .stream().map(this::scope).collect(java.util.stream.Collectors.toSet());
-        return isExpected(cycle, officialScopes);
-    }
-
-    public InstitutionCycleDTO toDto(InstitutionApplicationCycle cycle, boolean expected) {
+    public InstitutionCycleDTO toDto(InstitutionApplicationCycle cycle) {
         LocalDate opening = cycle.getOpeningDate();
         LocalDate closing = cycle.getClosingDate();
-        if (expected) {
-            opening = projectDate(opening);
-            closing = projectDate(closing);
-        }
-
-        String status = calculateStatus(opening, closing, expected, LocalDate.now(clock));
+        String status = calculateStatus(opening, closing, false, LocalDate.now(clock));
         List<Integer> reminders = Arrays.stream(cycle.getReminderDaysBefore().split(","))
                 .map(String::trim)
                 .filter(value -> !value.isEmpty())
@@ -251,18 +229,8 @@ public class InstitutionCycleService {
                 cycle.getInstitution() == null ? "NSFAS" : cycle.getInstitution().getName(),
                 cycle.getApplicationYear(), cycle.getIntakeYear(), cycle.getCycleType(),
                 cycle.getCycleName(), cycle.getOpeningDate(), cycle.getClosingDate(), cycle.getLastVerifiedAt(),
-                cycle.getOfficialSourceUrl(), expected,
-                expected ? LocalDate.now(clock).getYear() : cycle.getApplicationYear(),
+                cycle.getOfficialSourceUrl(), false, cycle.getApplicationYear(),
                 opening, closing, status, reminders, cycle.isArchived());
-    }
-
-    private LocalDate projectDate(LocalDate date) {
-        if (date == null) return null;
-        try {
-            return date.withYear(LocalDate.now(clock).getYear());
-        } catch (java.time.DateTimeException exception) {
-            return null;
-        }
     }
 
     private boolean isPublicInstitution(Institution.InstitutionType type) {
@@ -275,12 +243,12 @@ public class InstitutionCycleService {
     }
 
     public String calculateStatus(LocalDate opening, LocalDate closing, boolean expected, LocalDate today) {
-        if (opening == null || closing == null) return "DATES_NOT_ANNOUNCED";
+        if (opening == null) return "DATES_NOT_ANNOUNCED";
         String prefix = expected ? "EXPECTED_" : "";
         if (today.isBefore(opening)) {
             return prefix + (opening.isAfter(today.plusDays(14)) ? "UPCOMING" : "OPENING_SOON");
         }
-        if (!today.isAfter(closing)) return prefix + "OPEN";
+        if (closing == null || !today.isAfter(closing)) return prefix + "OPEN";
         return prefix + "CLOSED";
     }
 

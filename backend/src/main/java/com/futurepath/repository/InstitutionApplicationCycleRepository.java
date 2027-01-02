@@ -22,11 +22,13 @@ public interface InstitutionApplicationCycleRepository extends JpaRepository<Ins
 
     List<InstitutionApplicationCycle> findByArchivedFalseAndApplicationYear(int applicationYear);
 
-    Optional<InstitutionApplicationCycle> findFirstByOwnerKeyAndApplicationYearAndIntakeYearAndCycleTypeAndArchivedFalse(
-            String ownerKey, int applicationYear, int intakeYear, InstitutionApplicationCycle.CycleType cycleType);
+    Optional<InstitutionApplicationCycle> findFirstByOwnerKeyAndApplicationYearAndIntakeYearAndCycleTypeAndCycleNameIgnoreCaseAndArchivedFalse(
+            String ownerKey, int applicationYear, int intakeYear,
+            InstitutionApplicationCycle.CycleType cycleType, String cycleName);
 
-    boolean existsByOwnerKeyAndApplicationYearAndIntakeYearAndCycleType(
-            String ownerKey, int applicationYear, int intakeYear, InstitutionApplicationCycle.CycleType cycleType);
+    boolean existsByOwnerKeyAndApplicationYearAndIntakeYearAndCycleTypeAndCycleNameIgnoreCase(
+            String ownerKey, int applicationYear, int intakeYear,
+            InstitutionApplicationCycle.CycleType cycleType, String cycleName);
 
     @EntityGraph(attributePaths = "institution")
     Page<InstitutionApplicationCycle> findAllByArchivedFalse(Pageable pageable);

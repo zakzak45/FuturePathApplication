@@ -82,42 +82,35 @@ describe('StudentDashboard application requests', () => {
     });
   });
 
-  it('shows NSFAS cycle dates and their expected or verified state in the guidance card', async () => {
+  it('shows official and historical NSFAS dates plus unannounced intake dates', async () => {
     institutionAPI.getNsfas.mockResolvedValueOnce({
       data: {
         officialWebsiteUrl: 'https://www.nsfas.org.za/',
         applicationPortalUrl: 'https://my.nsfas.org.za/',
         informationMessage: 'Check the current eligibility requirements.',
+        unannouncedIntakeYear: 2028,
         cycles: [
           {
             id: 1,
-            cycleName: '2027 applications',
+            cycleName: '2027 funding applications',
+            applicationYear: 2026,
             intakeYear: 2027,
-            displayOpeningDate: '2027-01-01',
-            displayClosingDate: '2027-03-31',
-            expected: true,
-            status: 'EXPECTED_UPCOMING',
-            lastVerifiedAt: null,
+            displayOpeningDate: '2026-09-18',
+            displayClosingDate: '2026-10-31',
+            expected: false,
+            status: 'CLOSED',
+            lastVerifiedAt: '2027-01-02',
           },
           {
             id: 2,
             cycleName: '2026 funding applications',
+            applicationYear: 2025,
             intakeYear: 2026,
-            displayOpeningDate: '2025-09-01',
+            displayOpeningDate: '2025-09-16',
             displayClosingDate: '2025-11-15',
             expected: false,
             status: 'CLOSED',
             lastVerifiedAt: '2025-08-20',
-          },
-          {
-            id: 3,
-            cycleName: '2028 applications',
-            intakeYear: 2028,
-            displayOpeningDate: '2027-09-01',
-            displayClosingDate: '2027-11-15',
-            expected: false,
-            status: 'UPCOMING',
-            lastVerifiedAt: '2027-08-20',
           },
         ],
       },
@@ -125,14 +118,18 @@ describe('StudentDashboard application requests', () => {
 
     renderDashboard();
 
-    expect(await screen.findByText('Expected dates, based on 2026; these dates are not confirmed. Check the official NSFAS website.')).toBeInTheDocument();
-    expect(screen.getByText('1 January 2027')).toBeInTheDocument();
-    expect(screen.getByText('31 March 2027')).toBeInTheDocument();
-    expect(screen.getByText('2028 applications')).toBeInTheDocument();
-    expect(screen.getByText('Verified 20 August 2027')).toBeInTheDocument();
-    expect(screen.queryByText('2026 funding applications')).not.toBeInTheDocument();
+    expect(await screen.findByText('2027 funding applications')).toBeInTheDocument();
+    expect(screen.getByText('18 September 2026')).toBeInTheDocument();
+    expect(screen.getByText('31 October 2026')).toBeInTheDocument();
+    expect(screen.getByText('Academic year 2028')).toBeInTheDocument();
+    expect(screen.getAllByText('Not yet announced')).toHaveLength(2);
+    expect(screen.getAllByText('Historical application window.')).toHaveLength(2);
     expect(screen.getByRole('link', { name: /nsfas official website/i })).toHaveAttribute('target', '_blank');
-    expect(screen.queryByRole('link', { name: /nsfas application portal/i })).not.toBeInTheDocument();
+    const applicationLink = screen.getByRole('link', { name: /nsfas application portal/i });
+    expect(applicationLink).toHaveAttribute('href', 'https://my.nsfas.org.za/');
+    expect(applicationLink).toHaveAttribute('target', '_blank');
+    expect(applicationLink).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(screen.queryByText(/expected dates, based on 2026/i)).not.toBeInTheDocument();
   });
 
   it('submits NSFAS guidance through the existing request flow and shows backend errors in the form', async () => {

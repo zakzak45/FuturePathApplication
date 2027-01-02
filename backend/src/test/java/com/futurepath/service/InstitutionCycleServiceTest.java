@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -68,6 +69,17 @@ class InstitutionCycleServiceTest {
     }
 
     @Test
+    void calculatesStatusWhenOnlyTheOpeningDateHasBeenPublished() {
+        LocalDate today = LocalDate.of(2027, 1, 2);
+        LocalDate opening = LocalDate.of(2027, 3, 1);
+
+        assertEquals("UPCOMING", service.calculateStatus(opening, null, false, today));
+        assertEquals("OPEN", service.calculateStatus(opening, null, false, opening));
+        assertEquals("DATES_NOT_ANNOUNCED",
+                service.calculateStatus(null, LocalDate.of(2027, 9, 30), false, today));
+    }
+
+    @Test
     void rejectsAnInvalidDateRangeBeforeAttemptingPersistence() {
         var request = new com.futurepath.dto.InstitutionCycleRequest(
                 com.futurepath.entity.InstitutionApplicationCycle.OwnerType.INSTITUTION,
@@ -91,8 +103,8 @@ class InstitutionCycleServiceTest {
         institution.setId(1L);
         institution.setType(Institution.InstitutionType.UNIVERSITY);
         when(institutionRepository.findById(1L)).thenReturn(Optional.of(institution));
-        when(cycleRepository.findFirstByOwnerKeyAndApplicationYearAndIntakeYearAndCycleTypeAndArchivedFalse(
-                "INSTITUTION:1", 2027, 2028, InstitutionApplicationCycle.CycleType.MAIN))
+        when(cycleRepository.findFirstByOwnerKeyAndApplicationYearAndIntakeYearAndCycleTypeAndCycleNameIgnoreCaseAndArchivedFalse(
+                "INSTITUTION:1", 2027, 2028, InstitutionApplicationCycle.CycleType.MAIN, "Main intake"))
                 .thenReturn(Optional.empty());
         when(cycleRepository.findByArchivedFalseAndApplicationYear(2027)).thenReturn(List.of());
         when(cycleRepository.save(any(InstitutionApplicationCycle.class))).thenAnswer(invocation -> {
@@ -109,7 +121,7 @@ class InstitutionCycleServiceTest {
                 InstitutionApplicationCycle.CycleType.MAIN,
                 "Main intake",
                 LocalDate.of(2027, 4, 1),
-                LocalDate.of(2027, 10, 31),
+                null,
                 null,
                 null,
                 "14,7,3");
@@ -117,13 +129,13 @@ class InstitutionCycleServiceTest {
         var saved = service.create(request, 5L);
 
         assertEquals(LocalDate.of(2027, 4, 1), saved.openingDate());
-        assertEquals(LocalDate.of(2027, 10, 31), saved.closingDate());
+        assertEquals(null, saved.closingDate());
         assertEquals(null, saved.officialSourceUrl());
         assertEquals(null, saved.lastVerifiedAt());
     }
 
     @Test
-    void expectedProjectionKeepsTheOfficialRecordDatesUnchanged() {
+    void historicalDatesAreNotProjectedIntoAnUnannouncedApplicationYear() {
         InstitutionApplicationCycle cycle = new InstitutionApplicationCycle();
         cycle.setOwnerType(InstitutionApplicationCycle.OwnerType.INSTITUTION);
         cycle.setApplicationYear(2026);
@@ -134,12 +146,24 @@ class InstitutionCycleServiceTest {
         cycle.setClosingDate(LocalDate.of(2026, 10, 31));
         cycle.setReminderDaysBefore("14,7,3");
 
-        var projected = service.toDto(cycle, true);
+        var dto = service.toDto(cycle);
 
         assertEquals(LocalDate.of(2026, 4, 1), cycle.getOpeningDate());
         assertEquals(LocalDate.of(2026, 10, 31), cycle.getClosingDate());
-        assertEquals(LocalDate.of(2027, 4, 1), projected.displayOpeningDate());
-        assertEquals(LocalDate.of(2027, 10, 31), projected.displayClosingDate());
-        assertEquals(2027, projected.displayApplicationYear());
+        assertEquals(LocalDate.of(2026, 4, 1), dto.displayOpeningDate());
+        assertEquals(LocalDate.of(2026, 10, 31), dto.displayClosingDate());
+        assertEquals(2026, dto.displayApplicationYear());
+        assertFalse(dto.expected());
+    }
+
+    @Test
+    void reportsTheNextNsfasIntakeAsUnannouncedWhenNoOfficialCycleExists() {
+        when(cycleRepository.findByArchivedFalseAndOwnerTypeOrderByOpeningDateAsc(
+                InstitutionApplicationCycle.OwnerType.NSFAS)).thenReturn(List.of());
+
+        var directory = service.getNsfasDirectory();
+
+        assertEquals(2028, directory.unannouncedIntakeYear());
+        assertEquals("https://my.nsfas.org.za/", directory.applicationPortalUrl());
     }
 }

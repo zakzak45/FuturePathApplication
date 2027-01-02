@@ -12,5 +12,6 @@ public record InstitutionDirectoryResponse(
         long openCount,
         long openingSoonCount,
         long closedCount,
-        List<Integer> availableIntakeYears
+        List<Integer> availableIntakeYears,
+        int targetIntakeYear
 ) {}

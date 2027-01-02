@@ -41,7 +41,7 @@ const errorText = (error) => error.response?.data?.message
 
 const formatDate = (value) => value
   ? new Date(`${value}T12:00:00`).toLocaleDateString('en-ZA')
-  : 'Not announced';
+  : 'Not yet announced';
 
 const AdminInstitutions = () => {
   const [user] = useState(getStoredUser());
@@ -312,7 +312,7 @@ const AdminInstitutions = () => {
               <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
                 <div>
                   <h2 className="text-xl font-semibold">Application cycles</h2>
-                  <p className="mt-1 text-sm text-gray-400">Dates can be saved before verification and are labeled for students. Add the source and verification date when available. Reminder intervals are configurable; no reminders are sent.</p>
+                  <p className="mt-1 text-sm text-gray-400">Use separate named cycles for programme groups with different deadlines. Leave unpublished dates blank, and add an official source and verification date. Reminder intervals are configurable; no reminders are sent.</p>
                 </div>
                 <button type="button" onClick={resetCycle} className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-sm hover:bg-white/5">
                   <Plus size={15} aria-hidden="true" /> New cycle

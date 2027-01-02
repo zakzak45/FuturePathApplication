@@ -211,16 +211,42 @@ public class DataInitializer implements CommandLineRunner {
                 "University of the Witwatersrand", "WITS", Institution.InstitutionType.UNIVERSITY);
         institution.setCity("Johannesburg");
         institution.setProvince("Gauteng");
+        institution.setWebsiteUrl("https://www.wits.ac.za/");
+        institution.setApplicationUrl("https://www.wits.ac.za/applications/");
+        institution.setApplicationPortalName("Wits online application");
+        institution.setOfficialAdmissionsUrl("https://www.wits.ac.za/undergraduate/apply-to-wits/");
         return institution;
     }
 
     private void ensureWitsLocation(Institution institution) {
-        if ("Johannesburg".equals(institution.getCity()) && "Gauteng".equals(institution.getProvince())) {
-            return;
+        boolean changed = false;
+        if (!"Johannesburg".equals(institution.getCity())) {
+            institution.setCity("Johannesburg");
+            changed = true;
         }
-        institution.setCity("Johannesburg");
-        institution.setProvince("Gauteng");
-        institutionRepository.save(institution);
+        if (!"Gauteng".equals(institution.getProvince())) {
+            institution.setProvince("Gauteng");
+            changed = true;
+        }
+        if (institution.getWebsiteUrl() == null) {
+            institution.setWebsiteUrl("https://www.wits.ac.za/");
+            changed = true;
+        }
+        if (institution.getApplicationUrl() == null) {
+            institution.setApplicationUrl("https://www.wits.ac.za/applications/");
+            changed = true;
+        }
+        if (institution.getApplicationPortalName() == null) {
+            institution.setApplicationPortalName("Wits online application");
+            changed = true;
+        }
+        if (institution.getOfficialAdmissionsUrl() == null) {
+            institution.setOfficialAdmissionsUrl("https://www.wits.ac.za/undergraduate/apply-to-wits/");
+            changed = true;
+        }
+        if (changed) {
+            institutionRepository.save(institution);
+        }
     }
 
     private void seedWitsCourses(Institution institution) {
@@ -279,11 +305,22 @@ public class DataInitializer implements CommandLineRunner {
                 LocalDate.of(2026, 10, 31),
                 "https://www.uj.ac.za/admission-aid/undergraduate/"));
 
-        seedCycle(null, InstitutionApplicationCycle.OwnerType.NSFAS, 2026, 2026,
+        institutionRepository.findByCode("WITS").ifPresent(institution -> seedCycle(
+                institution,
+                InstitutionApplicationCycle.OwnerType.INSTITUTION,
+                2027,
+                2028,
+                InstitutionApplicationCycle.CycleType.MAIN,
+                "Undergraduate applications",
+                LocalDate.of(2027, 3, 1),
+                null,
+                "https://www.wits.ac.za/undergraduate/apply-to-wits/"));
+
+        seedCycle(null, InstitutionApplicationCycle.OwnerType.NSFAS, 2025, 2026,
                 InstitutionApplicationCycle.CycleType.NSFAS, "2026 funding applications",
                 LocalDate.of(2025, 9, 16), LocalDate.of(2025, 11, 15),
                 "https://www.nsfas.org.za/content/media-releases/Media%20Statement.%2019.12.2025.docx%20final%20(003).pdf");
-        seedCycle(null, InstitutionApplicationCycle.OwnerType.NSFAS, 2027, 2027,
+        seedCycle(null, InstitutionApplicationCycle.OwnerType.NSFAS, 2026, 2027,
                 InstitutionApplicationCycle.CycleType.NSFAS, "2027 funding applications",
                 LocalDate.of(2026, 9, 18), LocalDate.of(2026, 10, 31),
                 "https://www.nsfas.org.za/content/downloads/NSFAS_2027_Applications_A4_Posters%20(Final).pdf");
@@ -295,8 +332,8 @@ public class DataInitializer implements CommandLineRunner {
             String cycleName, LocalDate openingDate, LocalDate closingDate, String sourceUrl) {
         String ownerKey = ownerType == InstitutionApplicationCycle.OwnerType.NSFAS
                 ? "NSFAS" : "INSTITUTION:" + institution.getId();
-        if (cycleRepository.existsByOwnerKeyAndApplicationYearAndIntakeYearAndCycleType(
-                ownerKey, applicationYear, intakeYear, cycleType)) {
+        if (cycleRepository.existsByOwnerKeyAndApplicationYearAndIntakeYearAndCycleTypeAndCycleNameIgnoreCase(
+                ownerKey, applicationYear, intakeYear, cycleType, cycleName)) {
             return;
         }
         InstitutionApplicationCycle cycle = new InstitutionApplicationCycle();

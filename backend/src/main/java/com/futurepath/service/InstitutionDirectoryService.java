@@ -26,10 +26,12 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 @Service
@@ -64,33 +66,40 @@ public class InstitutionDirectoryService {
         String normalizedStatus = status == null ? "" : status.trim().toUpperCase(Locale.ROOT);
         String normalizedProvince = province == null || province.isBlank()
                 ? null : province.trim().toLowerCase(Locale.ROOT);
+        int targetIntakeYear = LocalDate.now(clock).getYear() + 1;
+        int displayIntakeYear = intakeYear == null ? targetIntakeYear : intakeYear;
 
         List<InstitutionApplicationCycle> activeCycles =
                 cycleRepository.findByArchivedFalseAndOwnerTypeOrderByOpeningDateAsc(
                         InstitutionApplicationCycle.OwnerType.INSTITUTION);
         Map<Long, List<InstitutionCycleDTO>> cyclesByInstitution = cycleDtosByInstitution(activeCycles);
-        List<Integer> availableIntakeYears = activeCycles.stream()
+        Set<Integer> intakeYears = new TreeSet<>(activeCycles.stream()
                 .filter(cycle -> cycle.getInstitution() != null
                         && PUBLIC_TYPES.contains(cycle.getInstitution().getType()))
                 .map(InstitutionApplicationCycle::getIntakeYear)
-                .distinct()
-                .sorted()
-                .toList();
+                .collect(Collectors.toSet()));
+        intakeYears.add(targetIntakeYear);
+        List<Integer> availableIntakeYears = List.copyOf(intakeYears);
 
         Set<Long> cycleFilteredIds = cycleFilteredIds(cyclesByInstitution, normalizedStatus, intakeYear);
+        if (cycleFilteredIds != null && normalizedStatus.isEmpty() && intakeYear == targetIntakeYear) {
+            cycleFilteredIds.addAll(institutionRepository.findPublicInstitutionIdsWithoutCycleForIntakeYear(
+                    PUBLIC_TYPES, targetIntakeYear));
+        }
         Specification<Institution> baseSpec = directorySpecification(
                 normalizedQuery, type, normalizedProvince);
         Specification<Institution> filteredSpec = withIds(baseSpec, cycleFilteredIds);
 
         if (!normalizedQuery.isEmpty() && institutionRepository.count(baseSpec) == 0) {
             return fuzzySearch(queryTokens, type, normalizedProvince, cycleFilteredIds,
-                    normalizedStatus, intakeYear, cyclesByInstitution, availableIntakeYears, page, size);
+                    normalizedStatus, intakeYear, cyclesByInstitution, availableIntakeYears,
+                    displayIntakeYear, targetIntakeYear, page, size);
         }
 
         Pageable pageable = PageRequest.of(page, size);
         Page<Institution> matches = institutionRepository.findAll(filteredSpec, pageable);
         List<InstitutionDirectoryEntry> entries = matches.getContent().stream()
-                .map(institution -> toEntry(institution, cyclesByInstitution))
+                .map(institution -> toEntry(institution, cyclesByInstitution, displayIntakeYear))
                 .toList();
         long openCount = countForStatus(baseSpec, cycleFilteredIds, cyclesByInstitution, "OPEN", intakeYear);
         long openingSoonCount = countForStatus(
@@ -99,7 +108,7 @@ public class InstitutionDirectoryService {
 
         return new InstitutionDirectoryResponse(entries, page, size, matches.getTotalElements(),
                 matches.getTotalPages(), matches.getTotalElements(), openCount, openingSoonCount,
-                closedCount, availableIntakeYears);
+                closedCount, availableIntakeYears, targetIntakeYear);
     }
 
     private Specification<Institution> directorySpecification(
@@ -184,21 +193,14 @@ public class InstitutionDirectoryService {
 
     private Map<Long, List<InstitutionCycleDTO>> cycleDtosByInstitution(
             List<InstitutionApplicationCycle> cycles) {
-        LocalDate today = LocalDate.now(clock);
-        Set<String> officialScopes = cycles.stream()
-                .filter(cycle -> cycle.getApplicationYear() == today.getYear())
-                .map(this::scope)
-                .collect(Collectors.toSet());
         Comparator<InstitutionCycleDTO> cycleOrder = cycleService.cycleOrder();
         Map<Long, List<InstitutionCycleDTO>> result = new HashMap<>();
         for (InstitutionApplicationCycle cycle : cycles) {
             if (cycle.getInstitution() == null) {
                 continue;
             }
-            boolean expected = cycle.getApplicationYear() == today.getYear() - 1
-                    && cycle.getOpeningDate() != null && !officialScopes.contains(scope(cycle));
             result.computeIfAbsent(cycle.getInstitution().getId(), ignored -> new ArrayList<>())
-                    .add(cycleService.toDto(cycle, expected));
+                    .add(cycleService.toDto(cycle));
         }
         result.replaceAll((id, institutionCycles) -> institutionCycles.stream()
                 .sorted(cycleOrder)
@@ -216,7 +218,7 @@ public class InstitutionDirectoryService {
                         (intakeYear == null || cycle.intakeYear() == intakeYear)
                                 && (status.isEmpty() || statusMatches(cycle.status(), status))))
                 .map(Map.Entry::getKey)
-                .collect(Collectors.toSet());
+                .collect(Collectors.toCollection(HashSet::new));
     }
 
     private long countForStatus(
@@ -239,12 +241,18 @@ public class InstitutionDirectoryService {
     }
 
     private InstitutionDirectoryEntry toEntry(
-            Institution institution, Map<Long, List<InstitutionCycleDTO>> cyclesByInstitution) {
+            Institution institution,
+            Map<Long, List<InstitutionCycleDTO>> cyclesByInstitution,
+            int displayIntakeYear) {
         List<InstitutionCycleDTO> cycles = cyclesByInstitution.getOrDefault(institution.getId(), List.of());
+        InstitutionCycleDTO relevantCycle = cycles.stream()
+                .filter(cycle -> cycle.intakeYear() == displayIntakeYear)
+                .findFirst()
+                .orElse(null);
         return new InstitutionDirectoryEntry(institution.getId(), institution.getName(), institution.getCode(),
                 institution.getType(), institution.getProvince(), institution.getCity(), institution.getWebsiteUrl(),
                 institution.getApplicationUrl(), institution.getApplicationPortalName(),
-                institution.getOfficialAdmissionsUrl(), cycles, cycles.isEmpty() ? null : cycles.getFirst());
+                institution.getOfficialAdmissionsUrl(), cycles, relevantCycle);
     }
 
     private InstitutionDirectoryResponse fuzzySearch(
@@ -256,6 +264,8 @@ public class InstitutionDirectoryService {
             Integer intakeYear,
             Map<Long, List<InstitutionCycleDTO>> cyclesByInstitution,
             List<Integer> availableIntakeYears,
+            int displayIntakeYear,
+            int targetIntakeYear,
             int page,
             int size) {
         Specification<Institution> candidatesSpec = directorySpecification("", type, province);
@@ -279,11 +289,12 @@ public class InstitutionDirectoryService {
         int from = Math.toIntExact(Math.min((long) page * size, filtered.size()));
         int to = Math.min(from + size, filtered.size());
         List<InstitutionDirectoryEntry> entries = filtered.subList(from, to).stream()
-                .map(candidate -> toEntry(candidate.institution(), cyclesByInstitution))
+                .map(candidate -> toEntry(candidate.institution(), cyclesByInstitution, displayIntakeYear))
                 .toList();
         int totalPages = (int) Math.ceil((double) filtered.size() / size);
         return new InstitutionDirectoryResponse(entries, page, size, filtered.size(), totalPages,
-                filtered.size(), openCount, openingSoonCount, closedCount, availableIntakeYears);
+                filtered.size(), openCount, openingSoonCount, closedCount, availableIntakeYears,
+                targetIntakeYear);
     }
 
     private long countFuzzyStatus(

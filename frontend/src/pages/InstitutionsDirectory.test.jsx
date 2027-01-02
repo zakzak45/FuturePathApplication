@@ -32,31 +32,19 @@ const directoryResponse = {
       cycles: [{
         id: 2,
         applicationYear: 2026,
-        displayApplicationYear: 2027,
+        displayApplicationYear: 2026,
         intakeYear: 2027,
         cycleName: 'Undergraduate applications',
         openingDate: '2026-04-01',
         closingDate: '2026-10-31',
-        displayOpeningDate: '2027-04-01',
-        displayClosingDate: '2027-10-31',
-        expected: true,
-        status: 'EXPECTED_UPCOMING',
+        displayOpeningDate: '2026-04-01',
+        displayClosingDate: '2026-10-31',
+        expected: false,
+        status: 'CLOSED',
+        lastVerifiedAt: '2026-04-01',
         officialSourceUrl: 'https://www.uj.ac.za/admission-aid/undergraduate/',
       }],
-      relevantCycle: {
-        id: 2,
-        applicationYear: 2026,
-        displayApplicationYear: 2027,
-        intakeYear: 2027,
-        cycleName: 'Undergraduate applications',
-        openingDate: '2026-04-01',
-        closingDate: '2026-10-31',
-        displayOpeningDate: '2027-04-01',
-        displayClosingDate: '2027-10-31',
-        expected: true,
-        status: 'EXPECTED_UPCOMING',
-        officialSourceUrl: 'https://www.uj.ac.za/admission-aid/undergraduate/',
-      },
+      relevantCycle: null,
     },
     {
       id: 2,
@@ -65,8 +53,39 @@ const directoryResponse = {
       province: 'Gauteng',
       city: 'Johannesburg',
       websiteUrl: 'https://www.wits.ac.za/',
-      cycles: [],
-      relevantCycle: null,
+      applicationUrl: 'https://www.wits.ac.za/applications/',
+      applicationPortalName: 'Wits online application',
+      officialAdmissionsUrl: 'https://www.wits.ac.za/undergraduate/apply-to-wits/',
+      cycles: [{
+        id: 3,
+        applicationYear: 2027,
+        displayApplicationYear: 2027,
+        intakeYear: 2028,
+        cycleName: 'Undergraduate applications',
+        openingDate: '2027-03-01',
+        closingDate: null,
+        displayOpeningDate: '2027-03-01',
+        displayClosingDate: null,
+        expected: false,
+        status: 'UPCOMING',
+        lastVerifiedAt: '2027-01-02',
+        officialSourceUrl: 'https://www.wits.ac.za/undergraduate/apply-to-wits/',
+      }],
+      relevantCycle: {
+        id: 3,
+        applicationYear: 2027,
+        displayApplicationYear: 2027,
+        intakeYear: 2028,
+        cycleName: 'Undergraduate applications',
+        openingDate: '2027-03-01',
+        closingDate: null,
+        displayOpeningDate: '2027-03-01',
+        displayClosingDate: null,
+        expected: false,
+        status: 'UPCOMING',
+        lastVerifiedAt: '2027-01-02',
+        officialSourceUrl: 'https://www.wits.ac.za/undergraduate/apply-to-wits/',
+      },
     },
   ],
   page: 0,
@@ -77,7 +96,8 @@ const directoryResponse = {
   openCount: 0,
   openingSoonCount: 0,
   closedCount: 0,
-  availableIntakeYears: [2027],
+  availableIntakeYears: [2027, 2028],
+  targetIntakeYear: 2028,
 };
 
 const renderPage = () => render(
@@ -92,35 +112,41 @@ describe('InstitutionsDirectory', () => {
     institutionAPI.getDirectory.mockResolvedValue({ data: directoryResponse });
   });
 
-  it('loads the directory without depending on a completed student profile and labels projected dates', async () => {
+  it('shows official dates, historical cycles, direct applications and unannounced deadlines', async () => {
     renderPage();
 
     expect(await screen.findByRole('heading', { name: 'Institutions & Colleges' })).toBeInTheDocument();
     expect(await screen.findByRole('heading', { name: 'University of Johannesburg' })).toBeInTheDocument();
     expect(await screen.findByRole('heading', { name: 'University of the Witwatersrand' })).toBeInTheDocument();
     expect(screen.getAllByText('Johannesburg, Gauteng')).toHaveLength(2);
-    expect(screen.getByText('Expected dates, based on 2026; not confirmed for this year.')).toBeInTheDocument();
-    expect(screen.getByText(/Application year 2027 · Intake 2027/)).toBeInTheDocument();
-    expect(screen.getByText('1 April 2027')).toBeInTheDocument();
-    expect(screen.getByText('31 October 2027')).toBeInTheDocument();
-    expect(screen.getByText('Unverified')).toBeInTheDocument();
-    expect(screen.getAllByText('Not announced')).toHaveLength(2);
+    expect(screen.getByText('Intake 2028')).toBeInTheDocument();
+    expect(screen.getByText('1 March 2027')).toBeInTheDocument();
+    expect(screen.getAllByText('Not yet announced')).toHaveLength(3);
+    expect(screen.getByText('Verified 2 January 2027')).toBeInTheDocument();
     expect(institutionAPI.getDirectory).toHaveBeenCalledWith(expect.objectContaining({ page: 0, size: 12 }));
 
-    expect(screen.queryByRole('link', { name: /apply on|apply through/i })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('View 1 other application cycle'));
+    expect(screen.getByText(/Application year 2026 · Intake 2027/)).toBeInTheDocument();
+    expect(screen.getByText('1 April 2026')).toBeInTheDocument();
+    expect(screen.getByText('31 October 2026')).toBeInTheDocument();
+    expect(screen.getByText('Historical application window.')).toBeInTheDocument();
+
+    const applicationLink = screen.getByRole('link', { name: /apply via wits online application/i });
+    expect(applicationLink).toHaveAttribute('href', 'https://www.wits.ac.za/applications/');
+    expect(applicationLink).toHaveAttribute('target', '_blank');
+    expect(applicationLink).toHaveAttribute('rel', 'noopener noreferrer');
     const websiteLinks = screen.getAllByRole('link', { name: /visit official website/i });
     expect(websiteLinks).toHaveLength(2);
     expect(websiteLinks[0]).toHaveAttribute('target', '_blank');
     expect(websiteLinks[0]).toHaveAttribute('rel', 'noopener noreferrer');
-    expect(screen.queryByRole('link', { name: /view application information/i })).not.toBeInTheDocument();
-    const sourceLink = screen.getByRole('link', { name: /official date source/i });
+    const sourceLink = screen.getAllByRole('link', { name: /official date source/i })[1];
     expect(sourceLink).toHaveAttribute(
       'href',
-      'https://www.uj.ac.za/admission-aid/undergraduate/',
+      'https://www.wits.ac.za/undergraduate/apply-to-wits/',
     );
   });
 
-  it('sends search and status filters to the server and only offers actual intake years', async () => {
+  it('sends search and status filters to the server and offers known and target intake years', async () => {
     renderPage();
     await screen.findByRole('heading', { name: 'University of Johannesburg' });
 
@@ -137,8 +163,9 @@ describe('InstitutionsDirectory', () => {
     ));
 
     const intakeYear = screen.getByLabelText('Intake year');
-    expect(intakeYear.querySelectorAll('option')).toHaveLength(2);
+    expect(intakeYear.querySelectorAll('option')).toHaveLength(3);
     expect(intakeYear).toHaveTextContent('2027');
+    expect(intakeYear).toHaveTextContent('2028');
     fireEvent.change(intakeYear, { target: { value: '2027' } });
     await waitFor(() => expect(institutionAPI.getDirectory).toHaveBeenLastCalledWith(
       expect.objectContaining({ q: 'Cape', status: 'OPEN', intakeYear: '2027', page: 0, size: 12 }),

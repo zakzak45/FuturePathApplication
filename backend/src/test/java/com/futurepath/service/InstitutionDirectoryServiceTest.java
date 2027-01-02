@@ -14,6 +14,8 @@ import java.time.LocalDate;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest
@@ -58,7 +60,7 @@ class InstitutionDirectoryServiceTest {
         Institution gautengTvet = saveInstitution(
                 "Regional Discovery Gauteng Campus", "RDT-GP1",
                 Institution.InstitutionType.PUBLIC_TVET_COLLEGE, "Gauteng", "Johannesburg");
-        saveInstitution("Regional Discovery Gauteng Legacy", "RDT-GP2",
+        Institution gautengLegacyTvet = saveInstitution("Regional Discovery Gauteng Legacy", "RDT-GP2",
                 Institution.InstitutionType.TVET_COLLEGE, "Gauteng", "Pretoria");
         saveInstitution("Regional Discovery KZN Campus", "RDT-KZN",
                 Institution.InstitutionType.PUBLIC_TVET_COLLEGE, "KwaZulu-Natal", "Durban");
@@ -77,6 +79,8 @@ class InstitutionDirectoryServiceTest {
         var tvetResults = directoryService.search(
                 "Regional Discovery", Institution.InstitutionType.TVET_COLLEGE,
                 "Gauteng", "OPEN", 2028, 0, 12);
+        var targetIntakeResults = directoryService.search(
+                "Regional Discovery", null, "Gauteng", null, 2028, 0, 12);
         var universityResults = directoryService.search(
                 "Regional Discovery", Institution.InstitutionType.UNIVERSITY,
                 "Gauteng", null, null, 0, 12);
@@ -90,6 +94,14 @@ class InstitutionDirectoryServiceTest {
 
         assertEquals(List.of(gautengTvet.getId()),
                 tvetResults.content().stream().map(entry -> entry.id()).toList());
+        assertEquals(6, targetIntakeResults.totalElements());
+        assertNotNull(targetIntakeResults.content().stream()
+                .filter(entry -> entry.id().equals(gautengTvet.getId()))
+                .findFirst().orElseThrow().relevantCycle());
+        assertNull(targetIntakeResults.content().stream()
+                .filter(entry -> entry.id().equals(gautengLegacyTvet.getId()))
+                .findFirst().orElseThrow().relevantCycle());
+        assertEquals(2028, targetIntakeResults.targetIntakeYear());
         assertEquals(2, universityResults.totalElements());
         assertEquals(1, otherPublicResults.totalElements());
         assertEquals(7, allResults.totalElements());
