@@ -84,6 +84,23 @@ class DataInitializerTest {
     }
 
     @Test
+    void skipsSeedWhenInstitutionNameAlreadyExistsUnderAnotherCode() {
+        Institution existingCollege = new Institution();
+        existingCollege.setCode("OLD-TVET-BC");
+        existingCollege.setName("Buffalo City TVET College");
+        existingCollege.setType(Institution.InstitutionType.PUBLIC_TVET_COLLEGE);
+        when(institutionRepository.findAll()).thenReturn(List.of(existingCollege));
+
+        dataInitializer.run();
+
+        verify(institutionRepository).saveAll(savedInstitutions.capture());
+        List<Institution> saved = StreamSupport.stream(savedInstitutions.getValue().spliterator(), false).toList();
+        assertEquals(76, saved.size());
+        assertFalse(saved.stream().anyMatch(
+                institution -> institution.getName().equals("Buffalo City TVET College")));
+    }
+
+    @Test
     void correctsKnownTechnologyUniversityTypesOnlyWhenNamesMatch() {
         Institution tshwane = new Institution();
         tshwane.setCode("TUT");

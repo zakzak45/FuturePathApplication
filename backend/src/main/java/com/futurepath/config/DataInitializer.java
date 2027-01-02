@@ -15,6 +15,7 @@ import org.springframework.boot.CommandLineRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -163,6 +164,11 @@ public class DataInitializer implements CommandLineRunner {
         Map<String, Institution> existingByCode = existingInstitutions.stream()
                 .collect(Collectors.toMap(Institution::getCode, institution -> institution));
         Set<String> existingCodes = existingByCode.keySet();
+        Set<String> existingNames = existingInstitutions.stream()
+                .map(Institution::getName)
+                .filter(Objects::nonNull)
+                .map(this::normalizeInstitutionName)
+                .collect(Collectors.toSet());
         List<Institution> classificationUpdates = seeds.stream()
                 .filter(seed -> existingByCode.containsKey(seed.getCode()))
                 .filter(seed -> {
@@ -179,9 +185,17 @@ public class DataInitializer implements CommandLineRunner {
         if (!classificationUpdates.isEmpty()) {
             institutionRepository.saveAll(classificationUpdates);
         }
-        List<Institution> missing = seeds.stream()
-                .filter(institution -> !existingCodes.contains(institution.getCode()))
-                .toList();
+        List<Institution> missing = new ArrayList<>();
+        for (Institution seed : seeds) {
+            if (existingCodes.contains(seed.getCode())) {
+                continue;
+            }
+            if (!existingNames.add(normalizeInstitutionName(seed.getName()))) {
+                log.info("Skipping duplicate institution seed with existing name '{}'.", seed.getName());
+                continue;
+            }
+            missing.add(seed);
+        }
         if (!missing.isEmpty()) {
             institutionRepository.saveAll(missing);
         }
@@ -317,6 +331,10 @@ public class DataInitializer implements CommandLineRunner {
 
     private boolean hasText(String value) {
         return value != null && !value.isBlank();
+    }
+
+    private String normalizeInstitutionName(String name) {
+        return name.trim().toLowerCase(Locale.ROOT);
     }
 
     private Institution createInstitution(String name, String code, Institution.InstitutionType type) {
