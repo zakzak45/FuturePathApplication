@@ -5,6 +5,7 @@ import {
   FileCheck2,
   FileText,
   GraduationCap,
+  ExternalLink,
   LogOut,
   Plus,
   Upload,
@@ -73,6 +74,35 @@ const formatDocumentSize = (sizeBytes) => (
     : `${(sizeBytes / (1024 * 1024)).toFixed(1)} MB`
 );
 
+const formatCycleDate = (value) => {
+  if (!value) return null;
+  const [year, month, day] = value.split('-').map(Number);
+  return new Date(year, month - 1, day).toLocaleDateString('en-ZA', {
+    day: 'numeric', month: 'long', year: 'numeric',
+  });
+};
+
+const nsfasStatus = (cycle) => {
+  const status = (cycle.status || 'DATES_NOT_ANNOUNCED').replace(/^EXPECTED_/, '');
+  const labels = {
+    OPEN: 'Open',
+    OPENING_SOON: 'Opening soon',
+    UPCOMING: 'Upcoming',
+    CLOSED: 'Closed',
+    DATES_NOT_ANNOUNCED: 'Dates not announced',
+  };
+  return `${cycle.expected ? 'Expected ' : ''}${labels[status] || labels.DATES_NOT_ANNOUNCED}`;
+};
+
+const safeHttpUrl = (value) => {
+  try {
+    const url = new URL(value);
+    return ['https:', 'http:'].includes(url.protocol) ? url.href : null;
+  } catch {
+    return null;
+  }
+};
+
 const StudentDashboard = () => {
   const navigate = useNavigate();
   const user = getStoredUser();
@@ -81,6 +111,9 @@ const StudentDashboard = () => {
   const [requests, setRequests] = useState([]);
   const [documents, setDocuments] = useState([]);
   const [institutions, setInstitutions] = useState([]);
+  const [nsfasInfo, setNsfasInfo] = useState(null);
+  const [nsfasLoading, setNsfasLoading] = useState(true);
+  const [nsfasError, setNsfasError] = useState('');
   const [requestForm, setRequestForm] = useState(emptyRequest);
   const [showForm, setShowForm] = useState(false);
   const [requestStep, setRequestStep] = useState('details');
@@ -171,6 +204,25 @@ const StudentDashboard = () => {
     loadPortal();
     return () => { active = false; };
   }, [navigate, user?.role, user?.studentId]);
+
+  useEffect(() => {
+    let active = true;
+    institutionAPI.getNsfas()
+      .then((response) => {
+        if (active) setNsfasInfo(response.data);
+      })
+      .catch((loadError) => {
+        if (active) {
+          setNsfasError(
+            loadError.response?.data?.message || 'NSFAS application dates could not be loaded.',
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setNsfasLoading(false);
+      });
+    return () => { active = false; };
+  }, []);
 
   const startEditingProfile = () => {
     if (!profile) return;
@@ -632,6 +684,94 @@ const StudentDashboard = () => {
                   FuturePath can help you prepare for an NSFAS application. Funding decisions are made by NSFAS.
                 </p>
               </div>
+              <div className="mb-4 flex flex-wrap gap-2">
+                {[
+                  [nsfasInfo?.officialWebsiteUrl, 'NSFAS official website'],
+                  [nsfasInfo?.applicationPortalUrl, 'NSFAS application portal'],
+                ].map(([href, label]) => {
+                  const url = safeHttpUrl(href);
+                  return url ? (
+                    <a
+                      key={label}
+                      href={url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-white/10 px-3 py-2 text-xs font-medium text-gray-200 transition hover:border-indigo-300/40 hover:bg-white/5 hover:text-white"
+                    >
+                      {label} <ExternalLink size={13} aria-hidden="true" />
+                    </a>
+                  ) : null;
+                })}
+              </div>
+              {nsfasError && <p role="alert" className="mb-3 text-sm text-red-200">{nsfasError}</p>}
+              {nsfasLoading ? (
+                <div role="status" aria-label="Loading NSFAS dates" className="skeleton h-24 rounded-xl" />
+              ) : nsfasInfo?.cycles?.length ? (
+                <div className="mb-4 space-y-3">
+                  {nsfasInfo.cycles.map((cycle) => {
+                    const expected = cycle.expected;
+                    const statusLabel = nsfasStatus(cycle);
+                    const dates = [
+                      cycle.displayOpeningDate
+                        ? `Opens ${formatCycleDate(cycle.displayOpeningDate)}`
+                        : null,
+                      cycle.displayClosingDate
+                        ? `Closes ${formatCycleDate(cycle.displayClosingDate)}`
+                        : null,
+                    ].filter(Boolean);
+                    return (
+                      <article key={cycle.id} className="rounded-xl border border-white/5 bg-black/15 p-4">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div>
+                            <h3 className="font-medium text-white">{cycle.cycleName}</h3>
+                            <p className="mt-1 text-xs text-gray-400">Academic year {cycle.intakeYear}</p>
+                          </div>
+                          <span className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${
+                            cycle.status?.endsWith('OPEN') && !cycle.status?.includes('EXPECTED')
+                              ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-200'
+                              : cycle.status?.includes('CLOSED')
+                                ? 'border-gray-500/30 bg-gray-500/10 text-gray-300'
+                                : 'border-amber-400/30 bg-amber-400/10 text-amber-100'
+                          }`}>
+                            {statusLabel}
+                          </span>
+                        </div>
+                        <p className="mt-3 text-sm text-gray-200">
+                          {dates.length ? dates.join(' · ') : 'Dates not announced'}
+                        </p>
+                        <p className={`mt-1 text-xs ${cycle.lastVerifiedAt && !expected ? 'text-emerald-200' : 'text-amber-100'}`}>
+                          {cycle.lastVerifiedAt && !expected
+                            ? `Verified ${formatCycleDate(cycle.lastVerifiedAt)}`
+                            : 'Unverified'}
+                        </p>
+                        {expected && (
+                          <p className="mt-2 text-xs leading-5 text-amber-100/80">
+                            Expected dates, based on 2026; these dates are not confirmed. Check the official NSFAS website.
+                          </p>
+                        )}
+                        {cycle.status === 'CLOSED' && <p className="mt-2 text-xs text-gray-500">Historical application window.</p>}
+                        {safeHttpUrl(cycle.officialSourceUrl) && (
+                          <a
+                            href={safeHttpUrl(cycle.officialSourceUrl)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="mt-2 inline-flex items-center gap-1 text-xs text-indigo-200 underline decoration-indigo-200/40 underline-offset-4 hover:text-white"
+                          >
+                            Official date source <ExternalLink size={12} aria-hidden="true" />
+                          </a>
+                        )}
+                      </article>
+                    );
+                  })}
+                </div>
+              ) : !nsfasError ? (
+                <p className="mb-4 rounded-xl border border-white/5 bg-black/15 p-4 text-sm text-gray-300">
+                  Dates not announced. Review eligibility and required supporting documents on the official NSFAS website.
+                </p>
+              ) : null}
+              {nsfasInfo?.informationMessage && (
+                <p className="mb-4 text-xs leading-5 text-gray-400">{nsfasInfo.informationMessage}</p>
+              )}
               <article className="rounded-xl border border-indigo-400/25 bg-gradient-to-br from-indigo-500/15 to-transparent p-4">
                 <h3 className="font-medium text-white">Personal support, one step at a time</h3>
                 <p className="mt-2 text-sm text-gray-400">Ask questions, get help preparing your information, and follow your request from your portal.</p>

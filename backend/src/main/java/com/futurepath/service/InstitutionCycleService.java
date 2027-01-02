@@ -136,10 +136,6 @@ public class InstitutionCycleService {
         if (request.openingDate() != null && request.closingDate().isBefore(request.openingDate())) {
             throw new IllegalArgumentException("Closing date cannot be before opening date.");
         }
-        if (request.openingDate() != null && (request.officialSourceUrl() == null
-                || request.officialSourceUrl().isBlank() || request.lastVerifiedAt() == null)) {
-            throw new IllegalArgumentException("Dated cycles require an official source URL and verification date.");
-        }
         validateUrl(request.officialSourceUrl(), "Official source");
         validateReminderIntervals(request.reminderDaysBefore());
         if (request.ownerType() == InstitutionApplicationCycle.OwnerType.NSFAS) {

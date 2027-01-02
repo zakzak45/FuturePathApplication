@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -7,6 +7,7 @@ import {
   ExternalLink,
   MapPin,
   Search,
+  X,
 } from 'lucide-react';
 import { authAPI, institutionAPI } from '../services/api';
 import { clearSession, getStoredUser } from '../utils/auth';
@@ -97,7 +98,15 @@ function StatusBadge({ status }) {
   return (
     <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${detail.classes}`}>
       {detail.label}
-      {detail.expected && <span className="rounded-full bg-black/20 px-1.5 py-0.5 text-[10px] uppercase tracking-wide">Expected</span>}
+    </span>
+  );
+}
+
+function VerificationLabel({ cycle }) {
+  const verified = Boolean(cycle.lastVerifiedAt) && !cycle.expected;
+  return (
+    <span className={`text-xs ${verified ? 'text-emerald-200' : 'text-amber-100'}`}>
+      {verified ? `Verified ${formatDate(cycle.lastVerifiedAt)}` : 'Unverified'}
     </span>
   );
 }
@@ -108,6 +117,7 @@ function CycleDetails({ cycle }) {
   }
   const opening = formatDate(cycle.displayOpeningDate);
   const closing = formatDate(cycle.displayClosingDate);
+  const sourceUrl = safeHttpUrl(cycle.officialSourceUrl);
   return (
     <div className="mt-4 rounded-xl border border-white/5 bg-black/15 p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -118,7 +128,10 @@ function CycleDetails({ cycle }) {
             {' · '}Intake {cycle.intakeYear}
           </p>
         </div>
-        <StatusBadge status={cycle.status} />
+        <div className="flex flex-col items-end gap-1">
+          <StatusBadge status={cycle.status} />
+          <VerificationLabel cycle={cycle} />
+        </div>
       </div>
       {opening && closing ? (
         <p className="mt-3 flex items-start gap-2 text-sm text-gray-200">
@@ -130,17 +143,17 @@ function CycleDetails({ cycle }) {
       )}
       {cycle.expected && (
         <p className="mt-2 text-xs leading-5 text-amber-100/80">
-          Expected dates, based on 2026. Confirm dates on the official website.
+          Expected dates, based on 2026; not confirmed for this year.
         </p>
       )}
-      {cycle.officialSourceUrl && (
+      {sourceUrl && (
         <a
-          href={safeHttpUrl(cycle.officialSourceUrl)}
+          href={sourceUrl}
           target="_blank"
           rel="noopener noreferrer"
           className="mt-3 inline-flex items-center gap-1 text-xs text-indigo-200 underline decoration-indigo-200/40 underline-offset-4 hover:text-white"
         >
-          View application information <ExternalLink size={12} aria-hidden="true" />
+          Official date source <ExternalLink size={12} aria-hidden="true" />
         </a>
       )}
     </div>
@@ -186,9 +199,6 @@ function InstitutionCard({ institution }) {
       )}
       <div className="mt-auto flex flex-wrap gap-2 pt-5">
         <ExternalAction href={institution.websiteUrl}>Visit official website</ExternalAction>
-        <ExternalAction href={institution.applicationUrl}>
-          {institution.applicationPortalName ? `Apply through ${institution.applicationPortalName}` : 'Apply on official portal'}
-        </ExternalAction>
         <ExternalAction href={institution.officialAdmissionsUrl}>View application information</ExternalAction>
       </div>
     </article>
@@ -203,11 +213,8 @@ const InstitutionsDirectory = () => {
   });
   const [page, setPage] = useState(0);
   const [directory, setDirectory] = useState(null);
-  const [nsfas, setNsfas] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [nsfasLoading, setNsfasLoading] = useState(true);
   const [error, setError] = useState('');
-  const [nsfasError, setNsfasError] = useState('');
 
   const loadDirectory = useCallback(async () => {
     setLoading(true);
@@ -227,27 +234,12 @@ const InstitutionsDirectory = () => {
     }
   }, [filters, page]);
 
-  const loadNsfas = useCallback(async () => {
-    setNsfasLoading(true);
-    setNsfasError('');
-    try {
-      const response = await institutionAPI.getNsfas();
-      setNsfas(response.data);
-    } catch (loadError) {
-      setNsfasError(loadError.response?.data?.message || 'NSFAS information could not be loaded.');
-    } finally {
-      setNsfasLoading(false);
-    }
-  }, []);
-
   useEffect(() => { loadDirectory(); }, [loadDirectory]);
-  useEffect(() => { loadNsfas(); }, [loadNsfas]);
 
   const updateFilter = (name, value) => {
     setPage(0);
     setFilters((current) => ({ ...current, [name]: value }));
   };
-  const nsfasCycle = useMemo(() => nsfas?.cycles?.[0] || null, [nsfas]);
 
   const handleLogout = async () => {
     try {
@@ -283,7 +275,9 @@ const InstitutionsDirectory = () => {
         </section>
 
         <section aria-label="Search and filter institutions" className="mt-7 rounded-2xl border border-white/10 bg-dark-card p-4 sm:p-5">
-          <label htmlFor="institution-search" className="sr-only">Search by institution name</label>
+          <label htmlFor="institution-search" className="sr-only">
+            Search institutions by name, code, city or province
+          </label>
           <div className="relative">
             <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500" aria-hidden="true" />
             <input
@@ -291,26 +285,38 @@ const InstitutionsDirectory = () => {
               type="search"
               value={filters.q}
               onChange={(event) => updateFilter('q', event.target.value)}
-              placeholder="Search institutions by name"
-              className="w-full rounded-xl border border-white/10 bg-dark-bg py-3 pl-11 pr-4 text-sm text-white placeholder:text-gray-500 focus:border-indigo-300/60 focus:outline-none focus:ring-2 focus:ring-indigo-400/20"
+              placeholder="Name, abbreviation, city or province"
+              autoComplete="off"
+              className="w-full rounded-xl border border-white/10 bg-dark-bg py-3 pl-11 pr-12 text-sm text-white placeholder:text-gray-500 focus:border-indigo-300/60 focus:outline-none focus:ring-2 focus:ring-indigo-400/20"
             />
+            {filters.q && (
+              <button
+                type="button"
+                onClick={() => updateFilter('q', '')}
+                aria-label="Clear institution search"
+                className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-gray-400 transition hover:bg-white/10 hover:text-white"
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
+            )}
           </div>
           <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <FilterSelect id="type-filter" label="Institution type" value={filters.type} onChange={(value) => updateFilter('type', value)} options={institutionTypes} />
             <FilterSelect id="province-filter" label="Province" value={filters.province} onChange={(value) => updateFilter('province', value)} options={provinces.map((value) => [value, value])} />
             <FilterSelect id="status-filter" label="Application status" value={filters.status} onChange={(value) => updateFilter('status', value)} options={statuses} />
-            <label className="block">
+            <label htmlFor="intake-year-filter" className="block">
               <span className="mb-1.5 block text-xs font-medium text-gray-400">Intake year</span>
-              <input
-                type="number"
-                min="2020"
-                max="2200"
-                inputMode="numeric"
+              <select
+                id="intake-year-filter"
                 value={filters.intakeYear}
                 onChange={(event) => updateFilter('intakeYear', event.target.value)}
-                placeholder="Any year"
                 className="w-full rounded-lg border border-white/10 bg-dark-bg px-3 py-2.5 text-sm text-white placeholder:text-gray-500 focus:border-indigo-300/60 focus:outline-none"
-              />
+              >
+                <option value="">Any intake year</option>
+                {(directory?.availableIntakeYears || []).map((year) => (
+                  <option key={year} value={year}>{year}</option>
+                ))}
+              </select>
             </label>
           </div>
         </section>
@@ -360,70 +366,14 @@ const InstitutionsDirectory = () => {
             <div className="rounded-2xl border border-dashed border-white/10 bg-dark-card px-6 py-12 text-center">
               <Building2 className="mx-auto text-gray-500" size={32} aria-hidden="true" />
               <h3 className="mt-3 font-semibold text-white">No institutions match those filters</h3>
-              <p className="mt-2 text-sm text-gray-400">Try a different name, province, status or intake year.</p>
+              <p className="mt-2 text-sm text-gray-400">Try a name, abbreviation, location or another available filter.</p>
             </div>
           ) : null}
           <p className="mt-5 text-xs leading-5 text-gray-500">
-            Application dates and requirements are subject to change. Always verify the latest information through the institution&apos;s official website.
-            FuturePath helps you find information; it does not replace official admission systems.
+            Dates and requirements can change. FuturePath can help with your application; use the institution&apos;s official information when details need confirmation.
           </p>
         </section>
 
-        <section aria-labelledby="nsfas-heading" className="mt-10 rounded-2xl border border-white/10 bg-dark-card p-5 sm:p-6">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-indigo-300">Student funding</p>
-              <h2 id="nsfas-heading" className="mt-1 text-xl font-semibold">NSFAS applications</h2>
-              <p className="mt-2 max-w-2xl text-sm leading-6 text-gray-400">
-                {nsfas?.informationMessage || 'Official application guidance and requirements are published by NSFAS.'}
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <ExternalAction href={nsfas?.officialWebsiteUrl}>NSFAS official website</ExternalAction>
-              <ExternalAction href={nsfas?.applicationPortalUrl}>Apply on NSFAS portal</ExternalAction>
-            </div>
-          </div>
-          {nsfasError && <p role="alert" className="mt-4 text-sm text-red-200">{nsfasError}</p>}
-          {nsfasLoading ? (
-            <div className="skeleton mt-4 h-28 rounded-xl" aria-label="Loading NSFAS dates" role="status" />
-          ) : nsfasCycle ? (
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              {(nsfas?.cycles || []).map((cycle) => (
-                <div key={cycle.id} className="rounded-xl border border-white/5 bg-black/15 p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="font-medium text-white">{cycle.cycleName}</h3>
-                    <StatusBadge status={cycle.status} />
-                  </div>
-                  <p className="mt-2 text-sm text-gray-300">
-                    {cycle.displayOpeningDate && cycle.displayClosingDate
-                      ? `Opens ${formatDate(cycle.displayOpeningDate)} · Closes ${formatDate(cycle.displayClosingDate)}`
-                      : 'Dates not announced'}
-                  </p>
-                  <p className="mt-1 text-xs text-gray-500">Academic year {cycle.intakeYear}</p>
-                  {cycle.status === 'CLOSED' && <p className="mt-2 text-xs text-gray-500">Historical application window.</p>}
-                  {cycle.expected && <p className="mt-2 text-xs text-amber-100/80">Expected dates, based on 2026; confirm with NSFAS.</p>}
-                  {safeHttpUrl(cycle.officialSourceUrl) && (
-                    <a
-                      href={safeHttpUrl(cycle.officialSourceUrl)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="mt-2 inline-flex items-center gap-1 text-xs text-indigo-200 underline decoration-indigo-200/40 underline-offset-4 hover:text-white"
-                    >
-                      View official date source <ExternalLink size={12} aria-hidden="true" />
-                    </a>
-                  )}
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="mt-4 rounded-xl border border-white/5 bg-black/15 p-4 text-sm text-gray-300">
-              Dates not announced. Review eligibility and required supporting documents on the official NSFAS website.
-            </p>
-          )}
-          <p className="mt-4 text-xs leading-5 text-gray-500">
-            NSFAS eligibility and supporting-document requirements can change; confirm them directly on the official NSFAS website before applying.
-          </p>
-        </section>
       </div>
     </main>
   );

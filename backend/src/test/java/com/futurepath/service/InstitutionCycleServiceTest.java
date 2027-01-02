@@ -1,7 +1,10 @@
 package com.futurepath.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.futurepath.dto.InstitutionCycleRequest;
+import com.futurepath.entity.Institution;
 import com.futurepath.entity.InstitutionApplicationCycle;
+import com.futurepath.entity.InstitutionApplicationCycleHistory;
 import com.futurepath.repository.InstitutionApplicationCycleHistoryRepository;
 import com.futurepath.repository.InstitutionApplicationCycleRepository;
 import com.futurepath.repository.InstitutionRepository;
@@ -12,23 +15,33 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class InstitutionCycleServiceTest {
 
     private InstitutionCycleService service;
+    private InstitutionApplicationCycleRepository cycleRepository;
+    private InstitutionApplicationCycleHistoryRepository historyRepository;
+    private InstitutionRepository institutionRepository;
 
     @BeforeEach
     void setUp() {
         Clock clock = Clock.fixed(Instant.parse("2027-01-02T10:00:00Z"), ZoneId.of("Africa/Johannesburg"));
+        cycleRepository = mock(InstitutionApplicationCycleRepository.class);
+        historyRepository = mock(InstitutionApplicationCycleHistoryRepository.class);
+        institutionRepository = mock(InstitutionRepository.class);
         service = new InstitutionCycleService(
-                mock(InstitutionApplicationCycleRepository.class),
-                mock(InstitutionApplicationCycleHistoryRepository.class),
-                mock(InstitutionRepository.class),
-                new ObjectMapper(),
+                cycleRepository,
+                historyRepository,
+                institutionRepository,
+                new ObjectMapper().findAndRegisterModules(),
                 clock);
     }
 
@@ -70,6 +83,43 @@ class InstitutionCycleServiceTest {
                 "14,7,3");
 
         assertThrows(IllegalArgumentException.class, () -> service.create(request, 5L));
+    }
+
+    @Test
+    void acceptsDatedCyclesWithoutVerificationMetadata() {
+        Institution institution = new Institution();
+        institution.setId(1L);
+        institution.setType(Institution.InstitutionType.UNIVERSITY);
+        when(institutionRepository.findById(1L)).thenReturn(Optional.of(institution));
+        when(cycleRepository.findFirstByOwnerKeyAndApplicationYearAndIntakeYearAndCycleTypeAndArchivedFalse(
+                "INSTITUTION:1", 2027, 2028, InstitutionApplicationCycle.CycleType.MAIN))
+                .thenReturn(Optional.empty());
+        when(cycleRepository.findByArchivedFalseAndApplicationYear(2027)).thenReturn(List.of());
+        when(cycleRepository.save(any(InstitutionApplicationCycle.class))).thenAnswer(invocation -> {
+            InstitutionApplicationCycle cycle = invocation.getArgument(0);
+            cycle.setId(20L);
+            return cycle;
+        });
+
+        InstitutionCycleRequest request = new InstitutionCycleRequest(
+                InstitutionApplicationCycle.OwnerType.INSTITUTION,
+                1L,
+                2027,
+                2028,
+                InstitutionApplicationCycle.CycleType.MAIN,
+                "Main intake",
+                LocalDate.of(2027, 4, 1),
+                LocalDate.of(2027, 10, 31),
+                null,
+                null,
+                "14,7,3");
+
+        var saved = service.create(request, 5L);
+
+        assertEquals(LocalDate.of(2027, 4, 1), saved.openingDate());
+        assertEquals(LocalDate.of(2027, 10, 31), saved.closingDate());
+        assertEquals(null, saved.officialSourceUrl());
+        assertEquals(null, saved.lastVerifiedAt());
     }
 
     @Test

@@ -19,6 +19,7 @@ vi.mock('../services/api', () => ({
   },
   institutionAPI: {
     getAll: vi.fn(),
+    getNsfas: vi.fn(),
   },
   studentAPI: {
     getById: vi.fn(),
@@ -74,10 +75,52 @@ describe('StudentDashboard application requests', () => {
     studentAPI.getById.mockResolvedValue({ data: profile });
     applicationRequestAPI.getByStudentId.mockResolvedValue({ data: [] });
     institutionAPI.getAll.mockResolvedValue({ data: institutions });
+    institutionAPI.getNsfas.mockResolvedValue({ data: { cycles: [] } });
     studentDocumentAPI.getByStudentId.mockResolvedValue({ data: [] });
     applicationRequestAPI.create.mockResolvedValue({
       data: { id: 1, referenceNumber: 'FP12345678', serviceType: 'NSFAS_GUIDANCE' },
     });
+  });
+
+  it('shows NSFAS cycle dates and their expected or verified state in the guidance card', async () => {
+    institutionAPI.getNsfas.mockResolvedValueOnce({
+      data: {
+        officialWebsiteUrl: 'https://www.nsfas.org.za/',
+        applicationPortalUrl: 'https://my.nsfas.org.za/',
+        informationMessage: 'Check the current eligibility requirements.',
+        cycles: [
+          {
+            id: 1,
+            cycleName: '2027 applications',
+            intakeYear: 2027,
+            displayOpeningDate: '2027-01-01',
+            displayClosingDate: '2027-03-31',
+            expected: true,
+            status: 'EXPECTED_UPCOMING',
+            lastVerifiedAt: null,
+          },
+          {
+            id: 2,
+            cycleName: '2026 applications',
+            intakeYear: 2026,
+            displayOpeningDate: '2025-09-01',
+            displayClosingDate: '2025-11-15',
+            expected: false,
+            status: 'CLOSED',
+            lastVerifiedAt: '2025-08-20',
+          },
+        ],
+      },
+    });
+
+    renderDashboard();
+
+    expect(await screen.findByText('Expected dates, based on 2026; these dates are not confirmed. Check the official NSFAS website.')).toBeInTheDocument();
+    expect(screen.getByText('Opens 1 January 2027 · Closes 31 March 2027')).toBeInTheDocument();
+    expect(screen.getByText('Verified 20 August 2025')).toBeInTheDocument();
+    expect(screen.getByText('Historical application window.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /nsfas official website/i })).toHaveAttribute('target', '_blank');
+    expect(screen.getByRole('link', { name: /nsfas application portal/i })).toHaveAttribute('rel', 'noopener noreferrer');
   });
 
   it('submits NSFAS guidance through the existing request flow and shows backend errors in the form', async () => {

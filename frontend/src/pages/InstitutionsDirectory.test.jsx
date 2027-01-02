@@ -8,7 +8,6 @@ vi.mock('../services/api', () => ({
   authAPI: { logout: vi.fn() },
   institutionAPI: {
     getDirectory: vi.fn(),
-    getNsfas: vi.fn(),
   },
 }));
 
@@ -66,6 +65,7 @@ const directoryResponse = {
   openCount: 0,
   openingSoonCount: 0,
   closedCount: 0,
+  availableIntakeYears: [2027],
 };
 
 const renderPage = () => render(
@@ -78,14 +78,6 @@ describe('InstitutionsDirectory', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     institutionAPI.getDirectory.mockResolvedValue({ data: directoryResponse });
-    institutionAPI.getNsfas.mockResolvedValue({
-      data: {
-        officialWebsiteUrl: 'https://www.nsfas.org.za/',
-        applicationPortalUrl: 'https://my.nsfas.org.za/Application/selfservice.jsp',
-        informationMessage: 'Check the official eligibility requirements.',
-        cycles: [],
-      },
-    });
   });
 
   it('loads the directory without depending on a completed student profile and labels projected dates', async () => {
@@ -93,20 +85,27 @@ describe('InstitutionsDirectory', () => {
 
     expect(await screen.findByRole('heading', { name: 'Institutions & Colleges' })).toBeInTheDocument();
     expect(await screen.findByRole('heading', { name: 'University of Johannesburg' })).toBeInTheDocument();
-    expect(screen.getByText('Expected dates, based on 2026. Confirm dates on the official website.')).toBeInTheDocument();
+    expect(screen.getByText('Expected dates, based on 2026; not confirmed for this year.')).toBeInTheDocument();
     expect(screen.getByText(/Application year 2027 · Intake 2027/)).toBeInTheDocument();
+    expect(screen.getByText('Unverified')).toBeInTheDocument();
     expect(institutionAPI.getDirectory).toHaveBeenCalledWith(expect.objectContaining({ page: 0, size: 12 }));
 
-    const applyLink = screen.getByRole('link', { name: /apply on official portal/i });
-    expect(applyLink).toHaveAttribute('target', '_blank');
-    expect(applyLink).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(screen.queryByRole('link', { name: /apply on|apply through/i })).not.toBeInTheDocument();
+    const websiteLink = screen.getByRole('link', { name: /visit official website/i });
+    expect(websiteLink).toHaveAttribute('target', '_blank');
+    expect(websiteLink).toHaveAttribute('rel', 'noopener noreferrer');
+    const admissionsLink = screen.getByRole('link', { name: /view application information/i });
+    expect(admissionsLink).toHaveAttribute(
+      'href',
+      'https://www.uj.ac.za/admission-aid/undergraduate/',
+    );
   });
 
-  it('sends search and status filters to the server', async () => {
+  it('sends search and status filters to the server and only offers actual intake years', async () => {
     renderPage();
     await screen.findByRole('heading', { name: 'University of Johannesburg' });
 
-    fireEvent.change(screen.getByRole('searchbox', { name: /search by institution name/i }), {
+    fireEvent.change(screen.getByRole('searchbox', { name: /search institutions by name, code, city or province/i }), {
       target: { value: 'Cape' },
     });
     await waitFor(() => expect(institutionAPI.getDirectory).toHaveBeenLastCalledWith(
@@ -116,6 +115,14 @@ describe('InstitutionsDirectory', () => {
     fireEvent.change(screen.getByLabelText('Application status'), { target: { value: 'OPEN' } });
     await waitFor(() => expect(institutionAPI.getDirectory).toHaveBeenLastCalledWith(
       expect.objectContaining({ q: 'Cape', status: 'OPEN', page: 0, size: 12 }),
+    ));
+
+    const intakeYear = screen.getByLabelText('Intake year');
+    expect(intakeYear.querySelectorAll('option')).toHaveLength(2);
+    expect(intakeYear).toHaveTextContent('2027');
+    fireEvent.change(intakeYear, { target: { value: '2027' } });
+    await waitFor(() => expect(institutionAPI.getDirectory).toHaveBeenLastCalledWith(
+      expect.objectContaining({ q: 'Cape', status: 'OPEN', intakeYear: '2027', page: 0, size: 12 }),
     ));
   });
 });

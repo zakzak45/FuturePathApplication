@@ -13,11 +13,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Stream;
 import java.util.stream.Collectors;
 
 @Service
@@ -36,15 +39,19 @@ public class InstitutionDirectoryService {
         if (page < 0 || size < 1 || size > 100) {
             throw new IllegalArgumentException("Page must be non-negative and size must be between 1 and 100.");
         }
-        String normalizedQuery = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+        String normalizedQuery = normalizeSearch(query);
         String normalizedProvince = province == null ? "" : province.trim();
         String normalizedStatus = status == null ? "" : status.trim().toUpperCase(Locale.ROOT);
         LocalDate today = LocalDate.now(clock);
 
-        List<Institution> institutions = institutionRepository.findAll().stream()
+        List<Institution> publicInstitutions = institutionRepository.findAll().stream()
                 .filter(institution -> isPublicDirectoryInstitution(institution.getType()))
-                .filter(institution -> normalizedQuery.isEmpty()
-                        || institution.getName().toLowerCase(Locale.ROOT).contains(normalizedQuery))
+                .toList();
+        Set<Long> publicInstitutionIds = publicInstitutions.stream()
+                .map(Institution::getId)
+                .collect(Collectors.toSet());
+        List<Institution> institutions = publicInstitutions.stream()
+                .filter(institution -> normalizedQuery.isEmpty() || matchesSearch(institution, normalizedQuery))
                 .filter(institution -> type == null || institution.getType() == type)
                 .filter(institution -> normalizedProvince.isEmpty()
                         || normalizedProvince.equalsIgnoreCase(institution.getProvince()))
@@ -53,6 +60,13 @@ public class InstitutionDirectoryService {
         List<InstitutionApplicationCycle> activeCycles =
                 cycleRepository.findByArchivedFalseAndOwnerTypeOrderByOpeningDateAsc(
                         InstitutionApplicationCycle.OwnerType.INSTITUTION);
+        List<Integer> availableIntakeYears = activeCycles.stream()
+                .filter(cycle -> cycle.getInstitution() != null
+                        && publicInstitutionIds.contains(cycle.getInstitution().getId()))
+                .map(InstitutionApplicationCycle::getIntakeYear)
+                .distinct()
+                .sorted()
+                .toList();
         Set<String> officialScopes = activeCycles.stream()
                 .filter(cycle -> cycle.getApplicationYear() == today.getYear())
                 .map(this::scope)
@@ -78,8 +92,25 @@ public class InstitutionDirectoryService {
         long openingSoonCount = filtered.stream().filter(entry -> hasStatus(entry, "OPENING_SOON")).count();
         long closedCount = filtered.stream().filter(entry -> hasStatus(entry, "CLOSED")).count();
         return new InstitutionDirectoryResponse(content, page, size, filtered.size(),
-                (int) Math.ceil((double) filtered.size() / size), filtered.size(),
-                openCount, openingSoonCount, closedCount);
+                (int) Math.ceil((double) filtered.size() / size), filtered.size(), openCount,
+                openingSoonCount, closedCount, availableIntakeYears);
+    }
+
+    private boolean matchesSearch(Institution institution, String normalizedQuery) {
+        String searchable = Stream.of(institution.getName(), institution.getCode(),
+                        institution.getCity(), institution.getProvince())
+                .filter(Objects::nonNull)
+                .collect(Collectors.joining(" "));
+        String normalizedText = normalizeSearch(searchable);
+        return Arrays.stream(normalizedQuery.split(" "))
+                .allMatch(normalizedText::contains);
+    }
+
+    private String normalizeSearch(String value) {
+        return value == null ? "" : value.toLowerCase(Locale.ROOT)
+                .replaceAll("[^\\p{L}\\p{N}]+", " ")
+                .trim()
+                .replaceAll("\\s+", " ");
     }
 
     private InstitutionDirectoryEntry toEntry(
