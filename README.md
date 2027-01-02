@@ -70,8 +70,8 @@ cd frontend && npm test && npm run lint && npm run build
 
 ## Database
 
-Development and tests use Hibernate (`SPRING_JPA_HIBERNATE_DDL_AUTO=update`) on H2. Production enables Flyway and validates the schema. Migration `V6__decommission_legacy_features.sql` drops legacy APS, bursary, payment, admissions-date and notification structures while retaining institution/course records, general institution details, application links and request associations. Do not deploy V6 until its production effects are reviewed and a restorable database backup is verified. This migration has not been run as part of this cleanup.
+Development and tests use Hibernate (`SPRING_JPA_HIBERNATE_DDL_AUTO=update`) on H2. Production enables Flyway and validates the schema. V6 drops legacy APS, bursary, payment, admissions-date and notification data; it is destructive and must not run until its effect on the production database is reviewed and a restorable backup is verified. V7 adds ordered course preferences; V8 corrects known technology-university classifications. Check the production Flyway history before release: if V6 is pending, production startup applies it before V7 and V8. See [Production configuration](./docs/PRODUCTION_CONFIGURATION.md).
 
 ## Tests
 
-Backend: `cd backend && mvn test` (52 tests). Frontend: `cd frontend && npm run lint && npm test && npm run build` (15 tests).
+Latest request-workflow validation: backend `cd backend && mvn clean package` (74 tests); frontend `cd frontend && npm test && npm run lint && npm run build` (19 tests).

@@ -60,3 +60,4 @@ To activate later:
 2. Add a separate deploy job with `needs: [backend, frontend]` and a protected environment.
 3. Connect Heroku and Render credentials.
 4. Before deploying pending Flyway V6, verify a restorable production backup and obtain explicit approval for its destructive schema/data changes.
+5. Check the live Flyway history and validate the full pending sequence through V8 on a restored staging copy. Deploy the course-preference frontend and backend together; the new backend rejects university/TVET requests that omit course IDs when courses are listed.
