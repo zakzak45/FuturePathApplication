@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   Download,
   FileCheck2,
@@ -395,6 +395,9 @@ const StudentDashboard = () => {
                 <button type="button" onClick={() => startRequest()} className="btn-primary inline-flex items-center gap-2">
                   <Plus size={18} aria-hidden="true" /> Start a request
                 </button>
+                <Link to="/student/institutions" className="inline-flex items-center rounded-lg border border-white/15 bg-white/5 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-white/10">
+                  Browse institutions
+                </Link>
               </div>
             </div>
             <div className="grid grid-cols-2 gap-3">

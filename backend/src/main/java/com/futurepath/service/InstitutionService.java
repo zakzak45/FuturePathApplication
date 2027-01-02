@@ -39,10 +39,12 @@ public class InstitutionService {
         dto.setType(institution.getType());
         dto.setOfficialAdmissionsUrl(institution.getOfficialAdmissionsUrl());
         dto.setProvince(institution.getProvince());
+        dto.setCity(institution.getCity());
         dto.setWebsiteUrl(institution.getWebsiteUrl());
         dto.setRegistrationSourceUrl(institution.getRegistrationSourceUrl());
         dto.setRegistrationVerified(institution.isRegistrationVerified());
         dto.setApplicationUrl(institution.getApplicationUrl());
+        dto.setApplicationPortalName(institution.getApplicationPortalName());
         return dto;
     }
 }

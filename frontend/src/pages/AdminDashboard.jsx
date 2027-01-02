@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Download, FileText, LogOut, Eye } from 'lucide-react';
 import { applicationRequestAPI, adminStudentAPI, authAPI, studentDocumentAPI } from '../services/api';
 import { saveBlobAsFile } from '../utils/downloadFile';
@@ -210,6 +210,9 @@ const AdminDashboard = () => {
             <div>
               <h1 className="text-2xl font-bold">Admin Dashboard</h1>
               <p className="text-gray-400">Welcome, {user.name}</p>
+              <Link to="/admin/institutions" className="mt-2 inline-flex text-sm font-medium text-indigo-300 hover:text-white">
+                Manage institutions and application dates
+              </Link>
             </div>
             <button
               onClick={handleLogout}

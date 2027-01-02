@@ -9,6 +9,8 @@ const Login = lazy(() => import('./pages/Login'));
 const PasswordReset = lazy(() => import('./pages/PasswordReset'));
 const VerifyEmail = lazy(() => import('./pages/VerifyEmail'));
 const StudentDashboard = lazy(() => import('./pages/StudentDashboard'));
+const InstitutionsDirectory = lazy(() => import('./pages/InstitutionsDirectory'));
+const AdminInstitutions = lazy(() => import('./pages/AdminInstitutions'));
 const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
 const PrivacyPolicy = lazy(() => import('./pages/PrivacyPolicy'));
 const CookiePolicy = lazy(() => import('./pages/CookiePolicy'));
@@ -52,7 +54,11 @@ function App() {
             {/* eslint-disable-next-line jsx-a11y/aria-role */}
             <Route path="/student/dashboard" element={<RoleRoute role="STUDENT"><StudentDashboard /></RoleRoute>} />
             {/* eslint-disable-next-line jsx-a11y/aria-role */}
+            <Route path="/student/institutions" element={<RoleRoute role="STUDENT"><InstitutionsDirectory /></RoleRoute>} />
+            {/* eslint-disable-next-line jsx-a11y/aria-role */}
             <Route path="/admin/dashboard" element={<RoleRoute role="ADMIN"><AdminDashboard /></RoleRoute>} />
+            {/* eslint-disable-next-line jsx-a11y/aria-role */}
+            <Route path="/admin/institutions" element={<RoleRoute role="ADMIN"><AdminInstitutions /></RoleRoute>} />
             <Route path="*" element={<><Navbar /><NotFound /><Footer /></>} />
           </Routes>
         </Suspense>

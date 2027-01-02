@@ -203,16 +203,23 @@ public class ApplicationRequestService {
     }
 
     private boolean isPublicApplicationInstitution(Institution.InstitutionType type) {
-        return type == Institution.InstitutionType.UNIVERSITY
-                || type == Institution.InstitutionType.UNIVERSITY_OF_TECHNOLOGY
+        return isUniversity(type)
                 || type == Institution.InstitutionType.PUBLIC_TVET_COLLEGE;
+    }
+
+    private boolean isUniversity(Institution.InstitutionType type) {
+        return type == Institution.InstitutionType.UNIVERSITY
+                || type == Institution.InstitutionType.TRADITIONAL_UNIVERSITY
+                || type == Institution.InstitutionType.COMPREHENSIVE_UNIVERSITY
+                || type == Institution.InstitutionType.UNIVERSITY_OF_TECHNOLOGY
+                || type == Institution.InstitutionType.OTHER_PUBLIC_TERTIARY_INSTITUTION;
     }
 
     private boolean isSupportedInstitutionForService(
             Institution.InstitutionType type, ApplicationRequest.ServiceType serviceType) {
         return switch (serviceType) {
-            case UNIVERSITY_APPLICATION -> type == Institution.InstitutionType.UNIVERSITY
-                    || type == Institution.InstitutionType.UNIVERSITY_OF_TECHNOLOGY;
+            case UNIVERSITY_APPLICATION -> isUniversity(type)
+                    && type != Institution.InstitutionType.OTHER_PUBLIC_TERTIARY_INSTITUTION;
             case TVET_APPLICATION -> type == Institution.InstitutionType.PUBLIC_TVET_COLLEGE;
             case CAO_APPLICATION, NSFAS_GUIDANCE -> false;
         };
@@ -236,8 +243,8 @@ public class ApplicationRequestService {
         boolean supportedType = switch (serviceType) {
             case CAO_APPLICATION -> institution.getType() == Institution.InstitutionType.CAO;
             case TVET_APPLICATION -> institution.getType() == Institution.InstitutionType.PUBLIC_TVET_COLLEGE;
-            case UNIVERSITY_APPLICATION -> institution.getType() == Institution.InstitutionType.UNIVERSITY
-                    || institution.getType() == Institution.InstitutionType.UNIVERSITY_OF_TECHNOLOGY;
+            case UNIVERSITY_APPLICATION -> isUniversity(institution.getType())
+                    && institution.getType() != Institution.InstitutionType.OTHER_PUBLIC_TERTIARY_INSTITUTION;
             case NSFAS_GUIDANCE -> false;
         };
         if (!supportedType) {

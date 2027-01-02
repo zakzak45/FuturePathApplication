@@ -21,6 +21,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.greaterThan;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -154,6 +155,38 @@ class StudentDocumentSecurityIntegrationTest {
                         .header("Authorization", bearer(adminToken)))
                 .andExpect(status().isOk())
                 .andExpect(content().bytes(pdfContent.getBytes(StandardCharsets.US_ASCII)));
+    }
+
+    @Test
+    @Transactional
+    void authenticatedStudentWithoutAProfileCanBrowseDirectoryButCannotManageCycles() throws Exception {
+        User studentAccount = new User();
+        studentAccount.setEmail("directory-" + UUID.randomUUID() + "@example.test");
+        studentAccount.setPassword(passwordEncoder.encode("test-password"));
+        studentAccount.setName("Directory Student");
+        studentAccount.setRole(User.UserRole.STUDENT);
+        studentAccount.setIsActive(true);
+        studentAccount = userRepository.save(studentAccount);
+        String studentToken = sessionTokenService.issue(studentAccount, null).accessToken();
+
+        mockMvc.perform(get("/api/institutions/directory")
+                        .header("Authorization", bearer(studentToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(greaterThan(0)));
+
+        mockMvc.perform(get("/api/institutions/nsfas")
+                        .header("Authorization", bearer(studentToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.applicationPortalUrl").value("https://my.nsfas.org.za/Application/selfservice.jsp"));
+
+        mockMvc.perform(get("/api/institutions/directory"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(post("/api/admin/application-cycles")
+                        .header("Authorization", bearer(studentToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isForbidden());
     }
 
     private TestAccount createStudent() {

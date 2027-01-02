@@ -36,6 +36,9 @@ public class Institution {
     @Column(name = "province", length = 40)
     private String province;
 
+    @Column(name = "city", length = 200)
+    private String city;
+
     @Column(name = "website_url", length = 1000)
     private String websiteUrl;
 
@@ -47,12 +50,18 @@ public class Institution {
 
     @Column(name = "application_url", length = 1000)
     private String applicationUrl;
+
+    @Column(name = "application_portal_name", length = 120)
+    private String applicationPortalName;
     
     public enum InstitutionType {
         UNIVERSITY,
+        TRADITIONAL_UNIVERSITY,
+        COMPREHENSIVE_UNIVERSITY,
         UNIVERSITY_OF_TECHNOLOGY,
         TVET_COLLEGE,
         PUBLIC_TVET_COLLEGE,
+        OTHER_PUBLIC_TERTIARY_INSTITUTION,
         PRIVATE_HIGHER_EDUCATION_INSTITUTION,
         PRIVATE_COLLEGE,
         CAO

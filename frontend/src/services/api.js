@@ -90,6 +90,19 @@ export const applicationRequestAPI = {
 
 export const institutionAPI = {
   getAll: () => api.get('/institutions'),
+  getDirectory: (params) => api.get('/institutions/directory', { params }),
+  getNsfas: () => api.get('/institutions/nsfas'),
+};
+
+export const adminInstitutionAPI = {
+  getCycles: (archived = false) => api.get('/admin/application-cycles', { params: { archived } }),
+  createInstitution: (data) => api.post('/admin/institutions', data),
+  updateInstitution: (id, data) => api.put(`/admin/institutions/${id}`, data),
+  getInstitutionHistory: (id) => api.get(`/admin/institutions/${id}/history`),
+  createCycle: (data) => api.post('/admin/application-cycles', data),
+  updateCycle: (id, data) => api.put(`/admin/application-cycles/${id}`, data),
+  archiveCycle: (id) => api.delete(`/admin/application-cycles/${id}`),
+  getCycleHistory: (id) => api.get(`/admin/application-cycles/${id}/history`),
 };
 
 export const adminStudentAPI = {

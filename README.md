@@ -31,7 +31,7 @@ npm ci
 npm run dev
 ```
 
-The backend starts with an in-memory H2 database and seeds institutions and WITS courses. An admin account is only created when both `FUTUREPATH_DEMO_ADMIN_EMAIL` and `FUTUREPATH_DEMO_ADMIN_PASSWORD` are set. New student registrations must verify their email address before signing in.
+The backend starts with an in-memory H2 database and seeds the public university and DHET-listed public TVET directory, verified official website links, a sourced University of Johannesburg application cycle, NSFAS cycles and WITS courses. Institution dates that are not backed by a verified official source remain unannounced. An admin account is only created when both `FUTUREPATH_DEMO_ADMIN_EMAIL` and `FUTUREPATH_DEMO_ADMIN_PASSWORD` are set. New student registrations must verify their email address before signing in.
 
 ## Environment variables
 
@@ -70,7 +70,7 @@ cd frontend && npm test && npm run lint && npm run build
 
 ## Database
 
-Development and tests use Hibernate (`SPRING_JPA_HIBERNATE_DDL_AUTO=update`) on H2. Production enables Flyway and validates the schema. V6 drops legacy APS, bursary, payment, admissions-date and notification data; it is destructive and must not run until its effect on the production database is reviewed and a restorable backup is verified. V7 adds ordered course preferences; V8 corrects known technology-university classifications. Check the production Flyway history before release: if V6 is pending, production startup applies it before V7 and V8. See [Production configuration](./docs/PRODUCTION_CONFIGURATION.md).
+Development and tests use Hibernate (`SPRING_JPA_HIBERNATE_DDL_AUTO=update`) on H2. Production enables Flyway and validates the schema. V6 drops legacy APS, bursary, payment, admissions-date and notification data; it is destructive and must not run until its effect on the production database is reviewed and a restorable backup is verified. V7 adds ordered course preferences; V8 corrects known technology-university classifications; V9 adds the institution/NSFAS application-cycle model and audit/follow foundation. Check the production Flyway history before release: if V6 is pending, production startup applies it before V7, V8 and V9. See [Production configuration](./docs/PRODUCTION_CONFIGURATION.md).
 
 ## Tests
 

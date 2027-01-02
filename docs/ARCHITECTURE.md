@@ -10,11 +10,13 @@ Spring Boot 3.2 application under `com.futurepath`.
   - `/api/students/{id}` profile read/update; `/api/admin/students` list/delete (ADMIN).
   - `/api/application-requests/*` create (student), list/update/manage (ADMIN), list own (student/admin).
   - `/api/students/{id}/documents`, `/api/student-documents/*` upload, list, download with ownership checks.
-  - `/api/institutions/*` and `/api/courses/*` provide read-only choices for application requests.
+  - `/api/institutions/directory`, `/api/institutions/nsfas` provide authenticated student directory data, filtered and paginated server-side.
+  - `/api/admin/institutions/*` and `/api/admin/application-cycles/*` manage institution details and application cycles (ADMIN only).
+  - `/api/institutions/*` and `/api/courses/*` also provide read-only choices for application requests.
   - `/actuator/health`, `/actuator/info` health endpoints.
 - `service/` – business logic, transactions, validation, password reset, email verification, sessions and application-request notifications.
 - `security/` – `BearerTokenAuthenticationFilter` resolves the session token hash to an active user; `RateLimitFilter` applies per-IP limits to sensitive routes.
-- `entity/`/`repository/` – JPA entities and Spring Data repositories. `User` (role STUDENT/ADMIN, `emailVerified`), `Student`, `ApplicationRequest`, `StudentDocument`, read-only institution/course choices, `AuthSession`, `PasswordResetToken` and `EmailVerificationToken`.
+- `entity/`/`repository/` – JPA entities and Spring Data repositories. `User` (role STUDENT/ADMIN, `emailVerified`), `Student`, `ApplicationRequest`, `StudentDocument`, institution/course records, independently managed institution/NSFAS application cycles and their audit history, `AuthSession`, `PasswordResetToken` and `EmailVerificationToken`.
 - `validation/` – South African phone and ID validation, password rules.
 
 Request flow: JSON request → rate limit filter → Spring Security → bearer filter (session lookup) → controller → service (transaction) → DTO response. Errors return a consistent `{status, code, message, errors, timestamp}` shape from `GlobalExceptionHandler`.
@@ -25,7 +27,7 @@ Student application requests are ownership-checked against the authenticated stu
 
 ## Frontend (`frontend/`)
 
-- React Router routes are lazy-loaded. Public routes: `/`, `/login`, `/register`, `/verify-email`, `/forgot-password`, `/reset-password`, `/privacy`, `/cookies`. Role-gated routes: `/student/dashboard`, `/admin/dashboard`. Unknown URLs render a 404 page.
+- React Router routes are lazy-loaded. Public routes: `/`, `/login`, `/register`, `/verify-email`, `/forgot-password`, `/reset-password`, `/privacy`, `/cookies`. Role-gated routes: `/student/dashboard`, `/student/institutions`, `/admin/dashboard`, `/admin/institutions`. The directory route requires only an authenticated student session; it does not load or depend on a student profile. Unknown URLs render a 404 page.
 - Email templates live in `backend/src/main/resources/email/`. Database migrations live in `backend/src/main/resources/db/migration/`.
 - `services/api.js` centralises Axios calls, attaches the bearer token and clears the session on 401.
 - `utils/auth.js` keeps the token and display profile in `sessionStorage` (cleared when the tab closes; cleared on sign-out). Server-side checks remain authoritative.
@@ -36,4 +38,4 @@ Student application requests are ownership-checked against the authenticated stu
 
 ## Data integrity notes
 
-Hibernate creates/updates the schema in development; production schema changes are versioned with Flyway. `V6` decommissions legacy opportunity, bursary, APS and payment structures while retaining institutions, courses, general institution details, application links and application-request associations. It is destructive and must not be deployed until the production backup is verified and the migration is approved. `V7` adds/backfills explicit course-preference ordering without deleting existing request associations; legacy associations had no stored order and receive a stable course-ID-based order. `V8` corrects seeded technology-university classifications only when both the known institution code and name match. Unique constraints exist on user email, student email, student ID/passport number, institution name/code, auth session token hash, reset token hash and verification token hash. Deleting a student removes their documents, requests, sessions and reset tokens in one transaction.
+Hibernate creates/updates the schema in development; production schema changes are versioned with Flyway. `V6` decommissions legacy opportunity, bursary, APS and payment structures while retaining institutions, courses, general institution details, application links and application-request associations. It is destructive and must not be deployed until the production backup is verified and the migration is approved. `V7` adds/backfills explicit course-preference ordering without deleting existing request associations; legacy associations had no stored order and receive a stable course-ID-based order. `V8` corrects seeded technology-university classifications only when both the known institution code and name match. `V9` adds institution locations/portal labels, multiple sourced institution and NSFAS cycles, audit history, and follow/reminder preference storage. Expected dates are projected in service responses from unchanged official dates and are never written back to the source cycle. Automatic notifications are not enabled. Unique constraints exist on user email, student email, student ID/passport number, institution name/code, auth session token hash, reset token hash and verification token hash. Deleting a student removes their documents, requests, sessions and reset tokens in one transaction.

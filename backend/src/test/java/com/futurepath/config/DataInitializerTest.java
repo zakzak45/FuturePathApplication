@@ -4,6 +4,7 @@ import com.futurepath.entity.Institution;
 import com.futurepath.entity.InstitutionCourse;
 import com.futurepath.entity.User;
 import com.futurepath.repository.InstitutionCourseRepository;
+import com.futurepath.repository.InstitutionApplicationCycleRepository;
 import com.futurepath.repository.InstitutionRepository;
 import com.futurepath.repository.UserRepository;
 import org.junit.jupiter.api.Test;
@@ -43,6 +44,9 @@ class DataInitializerTest {
     private InstitutionCourseRepository institutionCourseRepository;
 
     @Mock
+    private InstitutionApplicationCycleRepository cycleRepository;
+
+    @Mock
     private UserRepository userRepository;
 
     @Mock
@@ -70,7 +74,7 @@ class DataInitializerTest {
         verify(institutionRepository).saveAll(savedInstitutions.capture());
         List<Institution> saved = StreamSupport.stream(savedInstitutions.getValue().spliterator(), false).toList();
         Set<String> savedCodes = saved.stream().map(Institution::getCode).collect(Collectors.toSet());
-        assertEquals(26, saved.size());
+        assertEquals(76, saved.size());
         assertEquals(saved.size(), savedCodes.size());
         assertFalse(savedCodes.contains("UJ"));
         assertTrue(savedCodes.containsAll(Set.of("WITS", "CUT", "RU", "UNISA", "CAO")));
