@@ -10,11 +10,6 @@ FuturePath helps Grade 12 learners and prospective students with university, TVE
 | Backend | Java 21, Spring Boot 3.2, Spring Security, Spring Data JPA, Sentry | `backend/` |
 | Database | H2 in memory by default, PostgreSQL via `DATABASE_URL` | Hibernate in dev, Flyway migrations in `prod` |
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for modules, request flows and data model.
-See [docs/SECURITY.md](docs/SECURITY.md) for security controls and known gaps.
-See [docs/EMAIL_VERIFICATION.md](docs/EMAIL_VERIFICATION.md) for registration and verification.
-See [docs/EMAIL_CONFIGURATION.md](docs/EMAIL_CONFIGURATION.md) for SMTP and business email setup.
-See [docs/CI_CD_PREPARATION.md](docs/CI_CD_PREPARATION.md) for the proposed pipeline (not active).
 
 ## Local setup
 
@@ -31,23 +26,10 @@ npm ci
 npm run dev
 ```
 
-The backend starts with an in-memory H2 database and seeds the public university and DHET-listed public TVET directory, verified official website links, a sourced University of Johannesburg application cycle, NSFAS cycles and WITS courses. Institution dates that are not backed by a verified official source remain unannounced. An admin account is only created when both `FUTUREPATH_DEMO_ADMIN_EMAIL` and `FUTUREPATH_DEMO_ADMIN_PASSWORD` are set. New student registrations must verify their email address before signing in.
-
-## Environment variables
-
-Backend variables are documented in `backend/.env.local.example`. Key ones:
-
-- `DATABASE_URL` – JDBC or provider `postgres://` URL. Auto-normalised to JDBC with SSL for remote hosts.
-- `CORS_ALLOWED_ORIGINS` – comma-separated list of exact allowed frontend origins.
-- `FRONTEND_URL` – local frontend URL in development; production requires the deployed frontend's public HTTPS origin on the backend host.
-- `MAIL_*` – SMTP and sender identity for verification, reset and update emails.
-- `EMAIL_VERIFICATION_TTL_HOURS` – verification token lifetime in hours (default 24).
-- `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `SENTRY_TRACES_SAMPLE_RATE`, `SENTRY_PROFILE_SAMPLE_RATE` – monitoring. Sentry is off when the DSN is empty.
-- `FUTUREPATH_DEMO_ADMIN_EMAIL`, `FUTUREPATH_DEMO_ADMIN_PASSWORD` – optional initial admin.
+The backend starts with an in-memory H2 database and seeds the public university and DHET-listed public TVET directory, verified official website links, a sourced University of Johannesburg application cycle, NSFAS cycles and WITS courses. Institution dates that are not backed by a verified official source remain unannounced. New student registrations must verify their email address before signing in.
 
 Frontend variables (see `frontend/.env.example`):
 
-- `VITE_API_BASE_URL` – public backend API base URL. Never put secrets in `VITE_*` variables.
 
 Never commit `.env`, `.env.local` or real credentials.
 
