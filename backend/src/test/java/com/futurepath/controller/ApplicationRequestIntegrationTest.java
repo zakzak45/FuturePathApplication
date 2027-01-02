@@ -24,11 +24,11 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-
 @SpringBootTest
 @AutoConfigureMockMvc
 class ApplicationRequestIntegrationTest {
@@ -147,6 +147,46 @@ class ApplicationRequestIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsBytes(request)))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @Transactional
+    void persistsTypedCoursePreferencesInOrderWithoutInstitutionCourseRecords() throws Exception {
+        TestAccount student = createStudent();
+        Institution institution = new Institution();
+        institution.setName("Test Public University " + UUID.randomUUID());
+        institution.setCode(UUID.randomUUID().toString().substring(0, 8));
+        institution.setType(Institution.InstitutionType.UNIVERSITY);
+        Institution savedInstitution = institutionRepository.save(institution);
+
+        ApplicationRequestDTO request = new ApplicationRequestDTO();
+        request.setStudentId(student.studentId());
+        request.setServiceType(ApplicationRequest.ServiceType.UNIVERSITY_APPLICATION);
+        request.setInstitutionId(savedInstitution.getId());
+        request.setCourseChoice1("  Computer Science ");
+        request.setCourseChoice2("Accounting");
+        request.setCourseChoice3("Nursing");
+
+        mockMvc.perform(post("/api/application-requests")
+                        .header("Authorization", bearer(student.token()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(request)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.courseChoice1").value("Computer Science"))
+                .andExpect(jsonPath("$.courseChoice2").value("Accounting"))
+                .andExpect(jsonPath("$.courseChoice3").value("Nursing"))
+                .andExpect(jsonPath("$.coursePreferences[0]").value("Computer Science"))
+                .andExpect(jsonPath("$.coursePreferences[1]").value("Accounting"))
+                .andExpect(jsonPath("$.coursePreferences[2]").value("Nursing"));
+
+        mockMvc.perform(get("/api/application-requests/student/{studentId}", student.studentId())
+                        .header("Authorization", bearer(student.token())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].coursePreferences[0]").value("Computer Science"))
+                .andExpect(jsonPath("$[0].coursePreferences[1]").value("Accounting"))
+                .andExpect(jsonPath("$[0].coursePreferences[2]").value("Nursing"));
+
+        assertEquals(0L, courseRepository.countByInstitutionId(savedInstitution.getId()));
     }
 
     private TestAccount createStudent() {

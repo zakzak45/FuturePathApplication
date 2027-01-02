@@ -19,7 +19,10 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
@@ -77,14 +80,18 @@ public class ApplicationRequestService {
                 && institutionPreferences.stream().noneMatch(preferred -> preferred.getId().equals(institution.getId()))) {
             institutionPreferences.add(institution);
         }
-        List<InstitutionCourse> coursePreferences = resolveCoursePreferences(
-                dto.getCoursePreferenceIds(), institution, dto.getServiceType());
+        ResolvedCoursePreferences coursePreferences = resolveCoursePreferences(dto, institution);
 
         ApplicationRequest request = new ApplicationRequest();
         request.setStudent(student);
         request.setInstitution(institution);
         request.setInstitutionPreferences(institutionPreferences);
-        request.setCoursePreferences(coursePreferences);
+        request.setCoursePreferences(coursePreferences.catalogCourses());
+        if (!coursePreferences.typedChoices().isEmpty()) {
+            request.setCourseChoice1(coursePreferences.typedChoices().get(0));
+            request.setCourseChoice2(coursePreferences.typedChoices().get(1));
+            request.setCourseChoice3(coursePreferences.typedChoices().get(2));
+        }
         request.setServiceType(dto.getServiceType());
         request.setTargetInstitution(institution == null ? null : institution.getName());
         request.setStudentNotes(dto.getStudentNotes());
@@ -110,21 +117,38 @@ public class ApplicationRequestService {
         return institutions;
     }
 
-    private List<InstitutionCourse> resolveCoursePreferences(
-            List<Long> ids,
-            Institution institution,
-            ApplicationRequest.ServiceType serviceType) {
-        List<Long> uniqueIds = uniqueIds(ids, "course");
+    private ResolvedCoursePreferences resolveCoursePreferences(
+            ApplicationRequestDTO dto, Institution institution) {
+        ApplicationRequest.ServiceType serviceType = dto.getServiceType();
+        List<Long> uniqueIds = uniqueIds(dto.getCoursePreferenceIds(), "course");
+        List<String> typedChoices = normalizeTypedCourseChoices(dto);
         boolean courseSelectionApplies = serviceType == ApplicationRequest.ServiceType.UNIVERSITY_APPLICATION
                 || serviceType == ApplicationRequest.ServiceType.TVET_APPLICATION;
         if (!courseSelectionApplies) {
-            if (!uniqueIds.isEmpty()) {
+            if (!uniqueIds.isEmpty() || !typedChoices.isEmpty()) {
                 throw new IllegalArgumentException("Course preferences are not available for this service");
             }
-            return List.of();
+            return new ResolvedCoursePreferences(List.of(), List.of());
         }
         if (institution == null) {
             throw new IllegalArgumentException("Select a public institution before choosing courses");
+        }
+        if (!typedChoices.isEmpty()) {
+            if (!uniqueIds.isEmpty()) {
+                throw new IllegalArgumentException("Submit course names or course identifiers, not both");
+            }
+            if (typedChoices.size() != 3) {
+                throw new IllegalArgumentException("Enter all three course preferences");
+            }
+            Set<String> distinctChoices = new LinkedHashSet<>();
+            if (typedChoices.stream()
+                    .anyMatch(choice -> !distinctChoices.add(choice.toLowerCase(Locale.ROOT)))) {
+                throw new IllegalArgumentException("Enter three distinct course preferences");
+            }
+            return new ResolvedCoursePreferences(List.of(), typedChoices);
+        }
+        if (uniqueIds.isEmpty()) {
+            throw new IllegalArgumentException("Enter all three course preferences");
         }
 
         int availableCourseCount = Math.toIntExact(courseRepository.countByInstitutionId(institution.getId()));
@@ -147,7 +171,23 @@ public class ApplicationRequestService {
                 .anyMatch(course -> !course.getInstitution().getId().equals(institution.getId()))) {
             throw new IllegalArgumentException("Each course preference must belong to the selected institution");
         }
-        return coursesInPreferenceOrder;
+        return new ResolvedCoursePreferences(coursesInPreferenceOrder, List.of());
+    }
+
+    private List<String> normalizeTypedCourseChoices(ApplicationRequestDTO dto) {
+        List<String> choices = Stream.of(dto.getCourseChoice1(), dto.getCourseChoice2(), dto.getCourseChoice3())
+                .map(choice -> choice == null ? "" : choice.trim())
+                .toList();
+        if (choices.stream().allMatch(String::isEmpty)) {
+            return List.of();
+        }
+        if (choices.stream().anyMatch(String::isEmpty)) {
+            throw new IllegalArgumentException("Enter all three course preferences");
+        }
+        if (choices.stream().anyMatch(choice -> choice.length() > 255)) {
+            throw new IllegalArgumentException("Course names must be 255 characters or fewer");
+        }
+        return choices;
     }
 
     private List<Long> uniqueIds(List<Long> ids, String selectionType) {
@@ -300,8 +340,14 @@ public class ApplicationRequestService {
                 .map(Institution::getName).toList());
         dto.setCoursePreferenceIds(request.getCoursePreferences().stream()
                 .map(InstitutionCourse::getId).toList());
-        dto.setCoursePreferences(request.getCoursePreferences().stream()
-                .map(course -> course.getInstitution().getName() + " — " + course.getName()).toList());
+        List<String> typedCourseChoices = Stream.of(
+                        request.getCourseChoice1(), request.getCourseChoice2(), request.getCourseChoice3())
+                .filter(choice -> choice != null && !choice.isBlank())
+                .toList();
+        dto.setCoursePreferences(typedCourseChoices.isEmpty()
+                ? request.getCoursePreferences().stream()
+                        .map(course -> course.getInstitution().getName() + " — " + course.getName()).toList()
+                : typedCourseChoices);
         dto.setServiceType(request.getServiceType());
         dto.setTargetInstitution(request.getTargetInstitution());
         dto.setStatus(request.getStatus());
@@ -318,4 +364,7 @@ public class ApplicationRequestService {
         dto.setUpdatedAt(request.getUpdatedAt());
         return dto;
     }
+
+    private record ResolvedCoursePreferences(
+            List<InstitutionCourse> catalogCourses, List<String> typedChoices) {}
 }

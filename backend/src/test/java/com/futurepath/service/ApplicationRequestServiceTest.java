@@ -115,6 +115,68 @@ class ApplicationRequestServiceTest {
         assertEquals(List.of("First University — Computer Science"), created.getCoursePreferences());
     }
 
+    @Test
+    void storesTypedCoursePreferencesWithoutCatalogLookup() {
+        Student student = validStudent();
+        Institution institution = institution(3L, "First University");
+        when(studentRepository.findById(7L)).thenReturn(Optional.of(student));
+        when(institutionRepository.findById(3L)).thenReturn(Optional.of(institution));
+        when(requestRepository.save(any(ApplicationRequest.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        ApplicationRequestDTO request = new ApplicationRequestDTO();
+        request.setStudentId(7L);
+        request.setServiceType(ApplicationRequest.ServiceType.UNIVERSITY_APPLICATION);
+        request.setInstitutionId(3L);
+        request.setCourseChoice1("  Computer Science ");
+        request.setCourseChoice2("Accounting");
+        request.setCourseChoice3("Nursing");
+
+        ApplicationRequestDTO created = service.createRequest(request);
+
+        assertEquals(List.of("Computer Science", "Accounting", "Nursing"), created.getCoursePreferences());
+        assertEquals("Computer Science", created.getCourseChoice1());
+        assertEquals("Accounting", created.getCourseChoice2());
+        assertEquals("Nursing", created.getCourseChoice3());
+        verify(courseRepository, never()).countByInstitutionId(any());
+        verify(courseRepository, never()).findAllById(any());
+    }
+
+    @Test
+    void rejectsDuplicateTypedCoursePreferencesIgnoringCaseAndWhitespace() {
+        when(studentRepository.findById(7L)).thenReturn(Optional.of(validStudent()));
+        when(institutionRepository.findById(3L))
+                .thenReturn(Optional.of(institution(3L, "First University")));
+
+        ApplicationRequestDTO request = new ApplicationRequestDTO();
+        request.setStudentId(7L);
+        request.setServiceType(ApplicationRequest.ServiceType.UNIVERSITY_APPLICATION);
+        request.setInstitutionId(3L);
+        request.setCourseChoice1("Computer Science");
+        request.setCourseChoice2(" computer science ");
+        request.setCourseChoice3("Accounting");
+
+        assertThrows(IllegalArgumentException.class, () -> service.createRequest(request));
+        verify(requestRepository, never()).save(any());
+    }
+
+    @Test
+    void rejectsIncompleteTypedCoursePreferences() {
+        when(studentRepository.findById(7L)).thenReturn(Optional.of(validStudent()));
+        when(institutionRepository.findById(3L))
+                .thenReturn(Optional.of(institution(3L, "First University")));
+
+        ApplicationRequestDTO request = new ApplicationRequestDTO();
+        request.setStudentId(7L);
+        request.setServiceType(ApplicationRequest.ServiceType.UNIVERSITY_APPLICATION);
+        request.setInstitutionId(3L);
+        request.setCourseChoice1("Computer Science");
+        request.setCourseChoice3("Accounting");
+
+        assertThrows(IllegalArgumentException.class, () -> service.createRequest(request));
+        verify(requestRepository, never()).save(any());
+    }
+
     @ParameterizedTest
     @EnumSource(value = Institution.InstitutionType.class, names = {
             "UNIVERSITY", "UNIVERSITY_OF_TECHNOLOGY"
@@ -131,6 +193,9 @@ class ApplicationRequestServiceTest {
         request.setStudentId(7L);
         request.setServiceType(ApplicationRequest.ServiceType.UNIVERSITY_APPLICATION);
         request.setInstitutionId(3L);
+        request.setCourseChoice1("First choice");
+        request.setCourseChoice2("Second choice");
+        request.setCourseChoice3("Third choice");
 
         ApplicationRequestDTO created = service.createRequest(request);
 
@@ -151,6 +216,9 @@ class ApplicationRequestServiceTest {
         request.setStudentId(7L);
         request.setServiceType(ApplicationRequest.ServiceType.TVET_APPLICATION);
         request.setInstitutionId(3L);
+        request.setCourseChoice1("First choice");
+        request.setCourseChoice2("Second choice");
+        request.setCourseChoice3("Third choice");
 
         ApplicationRequestDTO created = service.createRequest(request);
 
