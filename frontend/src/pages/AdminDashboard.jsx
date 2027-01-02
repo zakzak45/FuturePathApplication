@@ -7,6 +7,8 @@ import { clearSession, getStoredUser, hasValidSession } from '../utils/auth';
 import usePageMeta from '../utils/usePageMeta';
 import ConfirmDialog from '../components/ConfirmDialog';
 
+const coursePreferenceLabels = ['Most preferred', 'Second preference', 'Third preference'];
+
 const AdminDashboard = () => {
   const navigate = useNavigate();
   const [user, setUser] = useState(null);
@@ -410,7 +412,11 @@ const AdminDashboard = () => {
                   <td className="p-4">
                     <p className="font-medium">{request.institutionName || 'NSFAS guidance'}</p>
                     <p className="text-xs text-primary-blue">{request.serviceType?.replaceAll('_', ' ')}</p>
-                    <p className="text-xs text-gray-400">{request.courseChoice1}</p>
+                    {(request.coursePreferences?.[0] || request.courseChoice1) && (
+                      <p className="text-xs text-gray-400">
+                        Most preferred: {request.coursePreferences?.[0] || request.courseChoice1}
+                      </p>
+                    )}
                     {request.institutionPreferences?.length > 0 && (
                       <p className="mt-1 text-xs text-gray-500">Targets: {request.institutionPreferences.join(', ')}</p>
                     )}
@@ -532,15 +538,14 @@ const AdminDashboard = () => {
                 </div>
               </div>
 
-              {/* Course Choices */}
-              {(selectedRequest.courseChoice1 || selectedRequest.courseChoice2 || selectedRequest.courseChoice3) && <div>
-                <h3 className="font-semibold mb-3">Course Choices</h3>
-                <div className="bg-dark-accent p-4 rounded-lg space-y-2">
-                  {selectedRequest.courseChoice1 && <p>1. {selectedRequest.courseChoice1}</p>}
-                  {selectedRequest.courseChoice2 && <p>2. {selectedRequest.courseChoice2}</p>}
-                  {selectedRequest.courseChoice3 && <p>3. {selectedRequest.courseChoice3}</p>}
-                </div>
-              </div>}
+              {(selectedRequest.coursePreferences?.length > 0
+                || selectedRequest.courseChoice1 || selectedRequest.courseChoice2 || selectedRequest.courseChoice3) && (
+                  <CoursePreferenceDetail
+                    values={selectedRequest.coursePreferences?.length > 0
+                      ? selectedRequest.coursePreferences
+                      : [selectedRequest.courseChoice1, selectedRequest.courseChoice2, selectedRequest.courseChoice3].filter(Boolean)}
+                  />
+                )}
 
               {(selectedRequest.institutionPreferences?.length > 0
                 || selectedRequest.coursePreferences?.length > 0) && (
@@ -657,6 +662,19 @@ const PreferenceDetail = ({ label, values }) => (
   <div>
     <p className="text-xs text-gray-400">{label}</p>
     <p className="mt-1 text-gray-100">{values.join(' · ')}</p>
+  </div>
+);
+
+const CoursePreferenceDetail = ({ values }) => (
+  <div>
+    <h3 className="mb-3 font-semibold">Course preferences</h3>
+    <div className="space-y-2 rounded-lg bg-dark-accent p-4">
+      {values.map((value, index) => (
+        <p key={`${index}-${value}`}>
+          <span className="font-medium text-indigo-200">{coursePreferenceLabels[index]}:</span> {value}
+        </p>
+      ))}
+    </div>
   </div>
 );
 

@@ -29,6 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -76,6 +77,28 @@ class DataInitializerTest {
         assertEquals(1, saved.stream()
                 .filter(institution -> institution.getType() == Institution.InstitutionType.CAO)
                 .count());
+    }
+
+    @Test
+    void correctsKnownTechnologyUniversityTypesOnlyWhenNamesMatch() {
+        Institution tshwane = new Institution();
+        tshwane.setCode("TUT");
+        tshwane.setName("Tshwane University of Technology");
+        tshwane.setType(Institution.InstitutionType.UNIVERSITY);
+        Institution customMangosuthu = new Institution();
+        customMangosuthu.setCode("MUT");
+        customMangosuthu.setName("Custom Institution Name");
+        customMangosuthu.setType(Institution.InstitutionType.UNIVERSITY);
+        when(institutionRepository.findAll()).thenReturn(List.of(tshwane, customMangosuthu));
+
+        dataInitializer.run();
+
+        assertEquals(Institution.InstitutionType.UNIVERSITY_OF_TECHNOLOGY, tshwane.getType());
+        assertEquals(Institution.InstitutionType.UNIVERSITY, customMangosuthu.getType());
+        verify(institutionRepository, times(2)).saveAll(savedInstitutions.capture());
+        List<Institution> corrected = StreamSupport.stream(
+                savedInstitutions.getAllValues().get(0).spliterator(), false).toList();
+        assertEquals(List.of(tshwane), corrected);
     }
 
     @Test

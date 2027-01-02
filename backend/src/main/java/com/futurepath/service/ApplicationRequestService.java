@@ -16,8 +16,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
@@ -69,16 +71,14 @@ public class ApplicationRequestService {
         }
 
         Institution institution = resolveInstitution(dto);
-        List<Institution> institutionPreferences = resolveInstitutions(dto.getInstitutionPreferenceIds());
-        if (institution != null && institution.getType() == Institution.InstitutionType.UNIVERSITY
+        List<Institution> institutionPreferences = resolveInstitutions(
+                dto.getInstitutionPreferenceIds(), dto.getServiceType());
+        if (institution != null && isPublicApplicationInstitution(institution.getType())
                 && institutionPreferences.stream().noneMatch(preferred -> preferred.getId().equals(institution.getId()))) {
             institutionPreferences.add(institution);
         }
-        List<InstitutionCourse> coursePreferences = resolveCourses(dto.getCoursePreferenceIds());
-        if (coursePreferences.stream().anyMatch(course -> institutionPreferences.stream()
-                .noneMatch(preferred -> preferred.getId().equals(course.getInstitution().getId())))) {
-            throw new IllegalArgumentException("Select the institution or college for every chosen course");
-        }
+        List<InstitutionCourse> coursePreferences = resolveCoursePreferences(
+                dto.getCoursePreferenceIds(), institution, dto.getServiceType());
 
         ApplicationRequest request = new ApplicationRequest();
         request.setStudent(student);
@@ -86,10 +86,7 @@ public class ApplicationRequestService {
         request.setInstitutionPreferences(institutionPreferences);
         request.setCoursePreferences(coursePreferences);
         request.setServiceType(dto.getServiceType());
-        request.setTargetInstitution(dto.getTargetInstitution());
-        request.setCourseChoice1(dto.getCourseChoice1());
-        request.setCourseChoice2(dto.getCourseChoice2());
-        request.setCourseChoice3(dto.getCourseChoice3());
+        request.setTargetInstitution(institution == null ? null : institution.getName());
         request.setStudentNotes(dto.getStudentNotes());
         request.setStatus(ApplicationRequest.RequestStatus.PENDING);
         request.setDocumentsUploaded(false);
@@ -101,23 +98,56 @@ public class ApplicationRequestService {
         return value == null || value.isBlank();
     }
 
-    private List<Institution> resolveInstitutions(List<Long> ids) {
+    private List<Institution> resolveInstitutions(
+            List<Long> ids, ApplicationRequest.ServiceType serviceType) {
         List<Long> uniqueIds = uniqueIds(ids, "institution");
         List<Institution> institutions = new ArrayList<>(institutionRepository.findAllById(uniqueIds));
         if (institutions.size() != uniqueIds.size()
-                || institutions.stream().anyMatch(institution -> institution.getType() == Institution.InstitutionType.CAO)) {
+                || institutions.stream().anyMatch(institution ->
+                        !isSupportedInstitutionForService(institution.getType(), serviceType))) {
             throw new IllegalArgumentException("Selected institution preferences are invalid");
         }
         return institutions;
     }
 
-    private List<InstitutionCourse> resolveCourses(List<Long> ids) {
+    private List<InstitutionCourse> resolveCoursePreferences(
+            List<Long> ids,
+            Institution institution,
+            ApplicationRequest.ServiceType serviceType) {
         List<Long> uniqueIds = uniqueIds(ids, "course");
-        List<InstitutionCourse> courses = new ArrayList<>(courseRepository.findAllById(uniqueIds));
-        if (courses.size() != uniqueIds.size()) {
+        boolean courseSelectionApplies = serviceType == ApplicationRequest.ServiceType.UNIVERSITY_APPLICATION
+                || serviceType == ApplicationRequest.ServiceType.TVET_APPLICATION;
+        if (!courseSelectionApplies) {
+            if (!uniqueIds.isEmpty()) {
+                throw new IllegalArgumentException("Course preferences are not available for this service");
+            }
+            return List.of();
+        }
+        if (institution == null) {
+            throw new IllegalArgumentException("Select a public institution before choosing courses");
+        }
+
+        int availableCourseCount = Math.toIntExact(courseRepository.countByInstitutionId(institution.getId()));
+        int requiredPreferenceCount = Math.min(3, availableCourseCount);
+        if (uniqueIds.size() != requiredPreferenceCount) {
+            throw new IllegalArgumentException(availableCourseCount == 0
+                    ? "No courses are currently listed for this institution; submit without course preferences"
+                    : "Select " + requiredPreferenceCount + " distinct course preferences");
+        }
+
+        Map<Long, InstitutionCourse> coursesById = new HashMap<>();
+        courseRepository.findAllById(uniqueIds).forEach(course -> coursesById.put(course.getId(), course));
+        if (coursesById.size() != uniqueIds.size()) {
             throw new IllegalArgumentException("One or more selected courses are no longer available");
         }
-        return courses;
+        List<InstitutionCourse> coursesInPreferenceOrder = uniqueIds.stream()
+                .map(coursesById::get)
+                .toList();
+        if (coursesInPreferenceOrder.stream()
+                .anyMatch(course -> !course.getInstitution().getId().equals(institution.getId()))) {
+            throw new IllegalArgumentException("Each course preference must belong to the selected institution");
+        }
+        return coursesInPreferenceOrder;
     }
 
     private List<Long> uniqueIds(List<Long> ids, String selectionType) {
@@ -125,7 +155,27 @@ public class ApplicationRequestService {
         if (ids.stream().anyMatch(id -> id == null || id < 1)) {
             throw new IllegalArgumentException("Selected " + selectionType + " identifiers are invalid");
         }
-        return new ArrayList<>(new LinkedHashSet<>(ids));
+        List<Long> uniqueIds = new ArrayList<>(new LinkedHashSet<>(ids));
+        if (uniqueIds.size() != ids.size()) {
+            throw new IllegalArgumentException("Select distinct " + selectionType + " preferences");
+        }
+        return uniqueIds;
+    }
+
+    private boolean isPublicApplicationInstitution(Institution.InstitutionType type) {
+        return type == Institution.InstitutionType.UNIVERSITY
+                || type == Institution.InstitutionType.UNIVERSITY_OF_TECHNOLOGY
+                || type == Institution.InstitutionType.PUBLIC_TVET_COLLEGE;
+    }
+
+    private boolean isSupportedInstitutionForService(
+            Institution.InstitutionType type, ApplicationRequest.ServiceType serviceType) {
+        return switch (serviceType) {
+            case UNIVERSITY_APPLICATION -> type == Institution.InstitutionType.UNIVERSITY
+                    || type == Institution.InstitutionType.UNIVERSITY_OF_TECHNOLOGY;
+            case TVET_APPLICATION -> type == Institution.InstitutionType.PUBLIC_TVET_COLLEGE;
+            case CAO_APPLICATION, NSFAS_GUIDANCE -> false;
+        };
     }
 
     private Institution resolveInstitution(ApplicationRequestDTO dto) {
@@ -137,24 +187,19 @@ public class ApplicationRequestService {
         if (serviceType == ApplicationRequest.ServiceType.NSFAS_GUIDANCE) {
             return null;
         }
-        if (serviceType == ApplicationRequest.ServiceType.TVET_APPLICATION) {
-            if (isBlank(dto.getTargetInstitution())) {
-                throw new IllegalArgumentException("TVET college name is required");
-            }
-            return null;
-        }
         if (dto.getInstitutionId() == null) {
             throw new IllegalArgumentException("Select an institution for this service");
         }
 
         Institution institution = institutionRepository.findById(dto.getInstitutionId())
                 .orElseThrow(() -> new ResourceNotFoundException("Institution", "id", dto.getInstitutionId()));
-        boolean supportedType = serviceType == ApplicationRequest.ServiceType.CAO_APPLICATION
-                ? institution.getType() == Institution.InstitutionType.CAO
-                : switch (institution.getType()) {
-                    case UNIVERSITY, UNIVERSITY_OF_TECHNOLOGY, PRIVATE_HIGHER_EDUCATION_INSTITUTION -> true;
-                    default -> false;
-                };
+        boolean supportedType = switch (serviceType) {
+            case CAO_APPLICATION -> institution.getType() == Institution.InstitutionType.CAO;
+            case TVET_APPLICATION -> institution.getType() == Institution.InstitutionType.PUBLIC_TVET_COLLEGE;
+            case UNIVERSITY_APPLICATION -> institution.getType() == Institution.InstitutionType.UNIVERSITY
+                    || institution.getType() == Institution.InstitutionType.UNIVERSITY_OF_TECHNOLOGY;
+            case NSFAS_GUIDANCE -> false;
+        };
         if (!supportedType) {
             throw new IllegalArgumentException("The selected institution does not match the requested service");
         }
