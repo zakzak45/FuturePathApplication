@@ -4,7 +4,6 @@ import { MemoryRouter } from 'react-router-dom';
 import StudentDashboard from './StudentDashboard';
 import {
   applicationRequestAPI,
-  courseAPI,
   institutionAPI,
   studentAPI,
   studentDocumentAPI,
@@ -17,9 +16,6 @@ vi.mock('../services/api', () => ({
   },
   authAPI: {
     logout: vi.fn(),
-  },
-  courseAPI: {
-    getByInstitution: vi.fn(),
   },
   institutionAPI: {
     getAll: vi.fn(),
@@ -66,13 +62,6 @@ const institutions = [
   { id: 15, name: 'Private College', type: 'PRIVATE_COLLEGE' },
 ];
 
-const courses = [
-  { id: 21, name: 'Accounting' },
-  { id: 22, name: 'Biology' },
-  { id: 23, name: 'Computer Science' },
-  { id: 24, name: 'Economics' },
-];
-
 const renderDashboard = () => render(
   <MemoryRouter>
     <StudentDashboard />
@@ -86,7 +75,6 @@ describe('StudentDashboard application requests', () => {
     applicationRequestAPI.getByStudentId.mockResolvedValue({ data: [] });
     institutionAPI.getAll.mockResolvedValue({ data: institutions });
     studentDocumentAPI.getByStudentId.mockResolvedValue({ data: [] });
-    courseAPI.getByInstitution.mockResolvedValue({ data: courses });
     applicationRequestAPI.create.mockResolvedValue({
       data: { id: 1, referenceNumber: 'FP12345678', serviceType: 'NSFAS_GUIDANCE' },
     });
@@ -116,12 +104,14 @@ describe('StudentDashboard application requests', () => {
       serviceType: 'NSFAS_GUIDANCE',
       institutionId: null,
       institutionPreferenceIds: [],
-      coursePreferenceIds: [],
+      courseChoice1: '',
+      courseChoice2: '',
+      courseChoice3: '',
     }));
     expect(await screen.findByRole('status')).toHaveTextContent(/request has been sent to futurepath/i);
   });
 
-  it('filters private institutions and reviews three distinct, replaceable course preferences in order', async () => {
+  it('filters private institutions and lets students type three distinct course preferences in order', async () => {
     renderDashboard();
 
     fireEvent.click(await screen.findByRole('button', { name: /new request/i }));
@@ -130,18 +120,12 @@ describe('StudentDashboard application requests', () => {
     expect(within(institutionSelect).queryByRole('option', { name: 'Private Institution' })).not.toBeInTheDocument();
     fireEvent.change(institutionSelect, { target: { value: '10' } });
 
-    await waitFor(() => expect(courseAPI.getByInstitution).toHaveBeenCalledWith('10'));
     const mostPreferred = within(dialog).getByLabelText('1. Most preferred');
     const secondPreference = within(dialog).getByLabelText('2. Second preference');
     const thirdPreference = within(dialog).getByLabelText('3. Third preference');
-    await waitFor(() => {
-      expect(within(mostPreferred).getByRole('option', { name: 'Accounting' })).toBeInTheDocument();
-    });
-
-    fireEvent.change(mostPreferred, { target: { value: '21' } });
-    expect(within(secondPreference).getByRole('option', { name: 'Accounting' })).toBeDisabled();
-    fireEvent.change(secondPreference, { target: { value: '22' } });
-    fireEvent.change(thirdPreference, { target: { value: '23' } });
+    fireEvent.change(mostPreferred, { target: { value: ' Accounting ' } });
+    fireEvent.change(secondPreference, { target: { value: 'Biology' } });
+    fireEvent.change(thirdPreference, { target: { value: 'Computer Science' } });
     fireEvent.click(within(dialog).getByRole('button', { name: /review request/i }));
 
     expect(await within(dialog).findByText('Accounting')).toBeInTheDocument();
@@ -150,7 +134,7 @@ describe('StudentDashboard application requests', () => {
 
     fireEvent.click(within(dialog).getByRole('button', { name: /back to details/i }));
     fireEvent.change(within(dialog).getByLabelText('2. Second preference'), {
-      target: { value: '24' },
+      target: { value: 'Economics' },
     });
     fireEvent.click(within(dialog).getByRole('button', { name: /review request/i }));
     fireEvent.click(within(dialog).getByRole('button', { name: /submit request/i }));
@@ -159,9 +143,34 @@ describe('StudentDashboard application requests', () => {
       studentId: 7,
       institutionId: 10,
       institutionPreferenceIds: [10],
-      coursePreferenceIds: [21, 24, 23],
+      courseChoice1: 'Accounting',
+      courseChoice2: 'Economics',
+      courseChoice3: 'Computer Science',
     })));
+    expect(applicationRequestAPI.create.mock.calls.at(-1)[0]).not.toHaveProperty('coursePreferenceIds');
     expect(await screen.findByRole('status')).toHaveTextContent(/request has been sent to futurepath/i);
+  });
+
+  it('blocks review when course preference names are duplicated regardless of case', async () => {
+    renderDashboard();
+
+    fireEvent.click(await screen.findByRole('button', { name: /new request/i }));
+    const dialog = await screen.findByRole('dialog', { name: /request assistance/i });
+    fireEvent.change(within(dialog).getByLabelText(/public university/i), {
+      target: { value: '10' },
+    });
+    fireEvent.change(within(dialog).getByLabelText('1. Most preferred'), {
+      target: { value: 'Computer Science' },
+    });
+    fireEvent.change(within(dialog).getByLabelText('2. Second preference'), {
+      target: { value: ' computer science ' },
+    });
+    fireEvent.change(within(dialog).getByLabelText('3. Third preference'), {
+      target: { value: 'Accounting' },
+    });
+
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(/three different course names/i);
+    expect(within(dialog).getByRole('button', { name: /review request/i })).toBeDisabled();
   });
 
   it('offers only explicitly classified public TVET colleges in the TVET request workflow', async () => {

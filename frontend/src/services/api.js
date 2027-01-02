@@ -92,11 +92,6 @@ export const institutionAPI = {
   getAll: () => api.get('/institutions'),
 };
 
-export const courseAPI = {
-  getAll: () => api.get('/courses'),
-  getByInstitution: (institutionId) => api.get(`/courses/institution/${institutionId}`),
-};
-
 export const adminStudentAPI = {
   getAll: () => api.get('/admin/students'),
   delete: (id) => api.delete(`/admin/students/${id}`),

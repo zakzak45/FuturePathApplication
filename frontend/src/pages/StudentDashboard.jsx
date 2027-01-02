@@ -13,7 +13,6 @@ import {
 import {
   applicationRequestAPI,
   authAPI,
-  courseAPI,
   institutionAPI,
   studentAPI,
   studentDocumentAPI,
@@ -34,7 +33,9 @@ const emptyRequest = {
   institutionId: '',
   targetInstitution: '',
   institutionPreferenceIds: [],
-  coursePreferenceIds: [],
+  courseChoice1: '',
+  courseChoice2: '',
+  courseChoice3: '',
   studentNotes: '',
 };
 
@@ -80,15 +81,12 @@ const StudentDashboard = () => {
   const [requests, setRequests] = useState([]);
   const [documents, setDocuments] = useState([]);
   const [institutions, setInstitutions] = useState([]);
-  const [courses, setCourses] = useState([]);
   const [requestForm, setRequestForm] = useState(emptyRequest);
   const [showForm, setShowForm] = useState(false);
   const [requestStep, setRequestStep] = useState('details');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const savingRequest = useRef(false);
-  const [coursesLoading, setCoursesLoading] = useState(false);
-  const [courseLoadError, setCourseLoadError] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [documentCategory, setDocumentCategory] = useState('ACADEMIC_RECORD');
@@ -111,15 +109,18 @@ const StudentDashboard = () => {
     institutionTypesFor(requestForm.serviceType).includes(institution.type));
   const requestNeedsCoursePreferences = ['UNIVERSITY_APPLICATION', 'TVET_APPLICATION']
     .includes(requestForm.serviceType);
-  const requiredCoursePreferenceCount = Math.min(3, courses.length);
-  const selectedCoursePreferenceIds = (requestForm.coursePreferenceIds || []).filter(Boolean);
-  const hasDistinctCoursePreferences = new Set(selectedCoursePreferenceIds).size
-    === selectedCoursePreferenceIds.length;
+  const courseChoiceValues = [
+    requestForm.courseChoice1,
+    requestForm.courseChoice2,
+    requestForm.courseChoice3,
+  ].map((value) => value.trim());
+  const enteredCourseChoices = courseChoiceValues.filter(Boolean);
+  const hasDistinctCoursePreferences = new Set(
+    enteredCourseChoices.map((value) => value.toLowerCase()),
+  ).size === enteredCourseChoices.length;
   const coursePreferencesComplete = !requestNeedsCoursePreferences
     || (Boolean(requestForm.institutionId)
-      && !coursesLoading
-      && !courseLoadError
-      && selectedCoursePreferenceIds.length === requiredCoursePreferenceCount
+      && enteredCourseChoices.length === 3
       && hasDistinctCoursePreferences);
   const profileReady = Boolean(
     profile?.firstName?.trim()
@@ -139,31 +140,6 @@ const StudentDashboard = () => {
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
   }, [showForm, saving]);
-
-  useEffect(() => {
-    if (!requestNeedsCoursePreferences || !requestForm.institutionId) {
-      setCourses([]);
-      setCoursesLoading(false);
-      setCourseLoadError('');
-      return undefined;
-    }
-
-    let active = true;
-    setCourses([]);
-    setCourseLoadError('');
-    setCoursesLoading(true);
-    courseAPI.getByInstitution(requestForm.institutionId)
-      .then((response) => {
-        if (active) setCourses(response.data);
-      })
-      .catch((loadError) => {
-        if (active) setCourseLoadError(errorMessage(loadError));
-      })
-      .finally(() => {
-        if (active) setCoursesLoading(false);
-      });
-    return () => { active = false; };
-  }, [requestForm.institutionId, requestNeedsCoursePreferences]);
 
   useEffect(() => {
     if (!hasValidSession('STUDENT')) {
@@ -241,33 +217,17 @@ const StudentDashboard = () => {
         institutionId: '',
         targetInstitution: '',
         institutionPreferenceIds: [],
-        coursePreferenceIds: [],
+        courseChoice1: '',
+        courseChoice2: '',
+        courseChoice3: '',
       } : {}),
       ...(name === 'institutionId' ? {
         institutionPreferenceIds: value ? [Number(value)] : [],
-        coursePreferenceIds: [],
+        courseChoice1: '',
+        courseChoice2: '',
+        courseChoice3: '',
       } : {}),
     }));
-
-    if (name === 'serviceType' || name === 'institutionId') {
-      setCourses([]);
-      setCourseLoadError('');
-      setCoursesLoading(
-        name === 'institutionId'
-          ? Boolean(value) && ['UNIVERSITY_APPLICATION', 'TVET_APPLICATION'].includes(requestForm.serviceType)
-          : Boolean(requestForm.institutionId)
-            && ['UNIVERSITY_APPLICATION', 'TVET_APPLICATION'].includes(value),
-      );
-    }
-  };
-
-  const handleCoursePreferenceChange = (index, value) => {
-    setRequestForm((current) => {
-      const preferences = [...(current.coursePreferenceIds || [])];
-      while (preferences.length < 3) preferences.push('');
-      preferences[index] = value;
-      return { ...current, coursePreferenceIds: preferences };
-    });
   };
 
   const handleSubmit = async (event) => {
@@ -290,7 +250,9 @@ const StudentDashboard = () => {
         studentId: user.studentId,
         institutionId: requestForm.institutionId ? Number(requestForm.institutionId) : null,
         institutionPreferenceIds: requestForm.institutionPreferenceIds.map(Number),
-        coursePreferenceIds: selectedCoursePreferenceIds.map(Number),
+        courseChoice1: requestForm.courseChoice1.trim(),
+        courseChoice2: requestForm.courseChoice2.trim(),
+        courseChoice3: requestForm.courseChoice3.trim(),
       });
       setRequests((current) => [response.data, ...current]);
       setRequestForm(emptyRequest);
@@ -754,60 +716,42 @@ const StudentDashboard = () => {
                     <section className="space-y-4 rounded-xl border border-white/10 bg-white/[0.03] p-4 sm:p-5" aria-labelledby="course-preferences-title">
                       <div>
                         <h3 id="course-preferences-title" className="font-semibold text-white">Course preferences</h3>
-                        <p className="mt-1 text-sm text-gray-400">Choose up to three distinct courses offered by the selected institution.</p>
+                        <p className="mt-1 text-sm text-gray-400">
+                          Type three different courses in preference order. The FuturePath team can confirm availability with the institution.
+                        </p>
                       </div>
-                      {coursesLoading && (
-                        <p role="status" className="text-sm text-indigo-200">Loading courses…</p>
-                      )}
-                      {courseLoadError && (
-                        <p role="alert" className="rounded-lg border border-red-500/30 bg-red-950/30 p-3 text-sm text-red-200">
-                          Could not load courses: {courseLoadError}
-                        </p>
-                      )}
-                      {!coursesLoading && !courseLoadError && requestForm.institutionId && courses.length === 0 && (
-                        <p className="rounded-lg border border-amber-400/20 bg-amber-400/5 p-3 text-sm text-amber-100">
-                          No course options are listed for this institution right now. You can still send your request without preferences; the FuturePath team can confirm available choices with you.
-                        </p>
-                      )}
-                      {courses.length > 0 && (
-                        <div className="grid gap-3 md:grid-cols-3">
-                          {coursePreferenceLabels.map((label, index) => {
-                            const selectionUnavailable = index >= requiredCoursePreferenceCount;
-                            return (
-                              <div key={label} className="rounded-xl border border-white/10 bg-dark-bg/70 p-3.5">
-                                <label htmlFor={`course-preference-${index + 1}`} className="mb-2 block text-sm font-medium text-gray-100">
-                                  {index + 1}. {label}
-                                </label>
-                                <select
-                                  id={`course-preference-${index + 1}`}
-                                  value={requestForm.coursePreferenceIds?.[index] || ''}
-                                  onChange={(event) => handleCoursePreferenceChange(index, event.target.value)}
-                                  disabled={coursesLoading || selectionUnavailable || Boolean(courseLoadError)}
-                                  required={!selectionUnavailable}
-                                  className="input-field text-sm disabled:cursor-not-allowed disabled:opacity-60"
-                                >
-                                  <option value="">
-                                    {selectionUnavailable ? 'Not available' : 'Select a course'}
-                                  </option>
-                                  {courses.map((course) => {
-                                    const courseId = String(course.id);
-                                    const selectedInAnotherPreference = selectedCoursePreferenceIds.includes(courseId)
-                                      && requestForm.coursePreferenceIds?.[index] !== courseId;
-                                    return (
-                                      <option key={course.id} value={courseId} disabled={selectedInAnotherPreference}>
-                                        {course.name}
-                                      </option>
-                                    );
-                                  })}
-                                </select>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-                      {!coursesLoading && courses.length > 0 && selectedCoursePreferenceIds.length < requiredCoursePreferenceCount && (
+                      <div className="grid gap-3 md:grid-cols-3">
+                        {coursePreferenceLabels.map((label, index) => {
+                          const name = `courseChoice${index + 1}`;
+                          return (
+                            <div key={label} className="rounded-xl border border-white/10 bg-dark-bg/70 p-3.5">
+                              <label htmlFor={name} className="mb-2 block text-sm font-medium text-gray-100">
+                                {index + 1}. {label}
+                              </label>
+                              <input
+                                id={name}
+                                name={name}
+                                type="text"
+                                value={requestForm[name]}
+                                onChange={handleRequestChange}
+                                maxLength={255}
+                                required
+                                disabled={!requestForm.institutionId}
+                                placeholder="Type a course name"
+                                className="input-field text-sm disabled:cursor-not-allowed disabled:opacity-60"
+                              />
+                            </div>
+                          );
+                        })}
+                      </div>
+                      {requestForm.institutionId && enteredCourseChoices.length < 3 && (
                         <p className="text-xs text-amber-200">
-                          Select all {requiredCoursePreferenceCount} available course{requiredCoursePreferenceCount === 1 ? '' : 's'} before continuing.
+                          Type all three course preferences before continuing.
+                        </p>
+                      )}
+                      {enteredCourseChoices.length > 1 && !hasDistinctCoursePreferences && (
+                        <p role="alert" className="text-sm text-red-200">
+                          Enter three different course names; duplicates are not allowed.
                         </p>
                       )}
                     </section>
@@ -822,7 +766,7 @@ const StudentDashboard = () => {
                   <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
                     <button type="button" onClick={closeRequestForm} className="btn-secondary">Cancel</button>
                     <button type="submit" disabled={saving || !canReviewRequest} className="btn-primary disabled:cursor-not-allowed disabled:opacity-60">
-                      {coursesLoading ? 'Loading courses…' : !profileReady ? 'Complete your profile first' : 'Review request'}
+                      {!profileReady ? 'Complete your profile first' : 'Review request'}
                     </button>
                   </div>
                 </>
@@ -841,10 +785,9 @@ const StudentDashboard = () => {
                     <ProfileField label="Cellphone" value={profile?.phoneNumber} />
                     <ProfileField label="ID / passport" value={profile?.idNumber} />
                   </dl>
-                  {selectedCoursePreferenceIds.length > 0 && (
+                  {enteredCourseChoices.length > 0 && (
                     <CoursePreferenceList
-                      values={selectedCoursePreferenceIds.map((courseId) =>
-                        courses.find((course) => String(course.id) === courseId)?.name || '')}
+                      values={enteredCourseChoices}
                     />
                   )}
                   {requestForm.studentNotes && (
