@@ -101,13 +101,23 @@ describe('StudentDashboard application requests', () => {
           },
           {
             id: 2,
-            cycleName: '2026 applications',
+            cycleName: '2026 funding applications',
             intakeYear: 2026,
             displayOpeningDate: '2025-09-01',
             displayClosingDate: '2025-11-15',
             expected: false,
             status: 'CLOSED',
             lastVerifiedAt: '2025-08-20',
+          },
+          {
+            id: 3,
+            cycleName: '2028 applications',
+            intakeYear: 2028,
+            displayOpeningDate: '2027-09-01',
+            displayClosingDate: '2027-11-15',
+            expected: false,
+            status: 'UPCOMING',
+            lastVerifiedAt: '2027-08-20',
           },
         ],
       },
@@ -116,11 +126,13 @@ describe('StudentDashboard application requests', () => {
     renderDashboard();
 
     expect(await screen.findByText('Expected dates, based on 2026; these dates are not confirmed. Check the official NSFAS website.')).toBeInTheDocument();
-    expect(screen.getByText('Opens 1 January 2027 · Closes 31 March 2027')).toBeInTheDocument();
-    expect(screen.getByText('Verified 20 August 2025')).toBeInTheDocument();
-    expect(screen.getByText('Historical application window.')).toBeInTheDocument();
+    expect(screen.getByText('1 January 2027')).toBeInTheDocument();
+    expect(screen.getByText('31 March 2027')).toBeInTheDocument();
+    expect(screen.getByText('2028 applications')).toBeInTheDocument();
+    expect(screen.getByText('Verified 20 August 2027')).toBeInTheDocument();
+    expect(screen.queryByText('2026 funding applications')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /nsfas official website/i })).toHaveAttribute('target', '_blank');
-    expect(screen.getByRole('link', { name: /nsfas application portal/i })).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(screen.queryByRole('link', { name: /nsfas application portal/i })).not.toBeInTheDocument();
   });
 
   it('submits NSFAS guidance through the existing request flow and shows backend errors in the form', async () => {

@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import {
   ArrowLeft,
   Building2,
-  CalendarDays,
   ExternalLink,
   MapPin,
   Search,
@@ -133,14 +132,16 @@ function CycleDetails({ cycle }) {
           <VerificationLabel cycle={cycle} />
         </div>
       </div>
-      {opening && closing ? (
-        <p className="mt-3 flex items-start gap-2 text-sm text-gray-200">
-          <CalendarDays size={16} className="mt-0.5 shrink-0 text-indigo-300" aria-hidden="true" />
-          <span>Opens {opening} <span className="text-gray-500">·</span> Closes {closing}</span>
-        </p>
-      ) : (
-        <p className="mt-3 text-sm text-gray-400">Dates not announced.</p>
-      )}
+      <div className="mt-3 grid grid-cols-2 gap-3">
+        <div className="rounded-lg bg-white/[0.03] p-3">
+          <p className="text-[11px] font-medium uppercase tracking-wide text-gray-400">Opening date</p>
+          <p className="mt-1 text-sm font-semibold text-gray-100">{opening || 'Not announced'}</p>
+        </div>
+        <div className="rounded-lg bg-white/[0.03] p-3">
+          <p className="text-[11px] font-medium uppercase tracking-wide text-gray-400">Closing date</p>
+          <p className="mt-1 text-sm font-semibold text-gray-100">{closing || 'Not announced'}</p>
+        </div>
+      </div>
       {cycle.expected && (
         <p className="mt-2 text-xs leading-5 text-amber-100/80">
           Expected dates, based on 2026; not confirmed for this year.
@@ -199,7 +200,6 @@ function InstitutionCard({ institution }) {
       )}
       <div className="mt-auto flex flex-wrap gap-2 pt-5">
         <ExternalAction href={institution.websiteUrl}>Visit official website</ExternalAction>
-        <ExternalAction href={institution.officialAdmissionsUrl}>View application information</ExternalAction>
       </div>
     </article>
   );

@@ -87,6 +87,8 @@ describe('InstitutionsDirectory', () => {
     expect(await screen.findByRole('heading', { name: 'University of Johannesburg' })).toBeInTheDocument();
     expect(screen.getByText('Expected dates, based on 2026; not confirmed for this year.')).toBeInTheDocument();
     expect(screen.getByText(/Application year 2027 · Intake 2027/)).toBeInTheDocument();
+    expect(screen.getByText('1 April 2027')).toBeInTheDocument();
+    expect(screen.getByText('31 October 2027')).toBeInTheDocument();
     expect(screen.getByText('Unverified')).toBeInTheDocument();
     expect(institutionAPI.getDirectory).toHaveBeenCalledWith(expect.objectContaining({ page: 0, size: 12 }));
 
@@ -94,8 +96,9 @@ describe('InstitutionsDirectory', () => {
     const websiteLink = screen.getByRole('link', { name: /visit official website/i });
     expect(websiteLink).toHaveAttribute('target', '_blank');
     expect(websiteLink).toHaveAttribute('rel', 'noopener noreferrer');
-    const admissionsLink = screen.getByRole('link', { name: /view application information/i });
-    expect(admissionsLink).toHaveAttribute(
+    expect(screen.queryByRole('link', { name: /view application information/i })).not.toBeInTheDocument();
+    const sourceLink = screen.getByRole('link', { name: /official date source/i });
+    expect(sourceLink).toHaveAttribute(
       'href',
       'https://www.uj.ac.za/admission-aid/undergraduate/',
     );
