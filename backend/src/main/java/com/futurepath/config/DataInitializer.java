@@ -15,6 +15,8 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -49,31 +51,48 @@ public class DataInitializer implements CommandLineRunner {
                 createInstitution("University of the Western Cape", "UWC", Institution.InstitutionType.UNIVERSITY),
                 createInstitution("Walter Sisulu University", "WSU", Institution.InstitutionType.UNIVERSITY),
                 createInstitution("Sol Plaatje University", "SPU", Institution.InstitutionType.UNIVERSITY),
-                createInstitution("Mangosuthu University of Technology", "MUT", Institution.InstitutionType.UNIVERSITY),
+                createInstitution("Mangosuthu University of Technology", "MUT", Institution.InstitutionType.UNIVERSITY_OF_TECHNOLOGY),
                 createInstitution("University of Pretoria", "UP", Institution.InstitutionType.UNIVERSITY),
-                createInstitution("Tshwane University of Technology", "TUT", Institution.InstitutionType.UNIVERSITY),
+                createInstitution("Tshwane University of Technology", "TUT", Institution.InstitutionType.UNIVERSITY_OF_TECHNOLOGY),
                 createInstitution("University of Limpopo", "UL", Institution.InstitutionType.UNIVERSITY),
                 createInstitution("University of Cape Town", "UCT", Institution.InstitutionType.UNIVERSITY),
                 createInstitution("University of the Witwatersrand", "WITS", Institution.InstitutionType.UNIVERSITY),
-                createInstitution("Cape Peninsula University of Technology", "CPUT", Institution.InstitutionType.UNIVERSITY),
+                createInstitution("Cape Peninsula University of Technology", "CPUT", Institution.InstitutionType.UNIVERSITY_OF_TECHNOLOGY),
                 createInstitution("University of KwaZulu-Natal", "UKZN", Institution.InstitutionType.UNIVERSITY),
-                createInstitution("Durban University of Technology", "DUT", Institution.InstitutionType.UNIVERSITY),
+                createInstitution("Durban University of Technology", "DUT", Institution.InstitutionType.UNIVERSITY_OF_TECHNOLOGY),
                 createInstitution("University of Zululand", "UNIZULU", Institution.InstitutionType.UNIVERSITY),
                 createInstitution("Stellenbosch University", "SUN", Institution.InstitutionType.UNIVERSITY),
-                createInstitution("Central University of Technology", "CUT", Institution.InstitutionType.UNIVERSITY),
+                createInstitution("Central University of Technology", "CUT", Institution.InstitutionType.UNIVERSITY_OF_TECHNOLOGY),
                 createInstitution("Rhodes University", "RU", Institution.InstitutionType.UNIVERSITY),
                 createInstitution("Sefako Makgatho Health Sciences University", "SMU", Institution.InstitutionType.UNIVERSITY),
                 createInstitution("University of Fort Hare", "UFH", Institution.InstitutionType.UNIVERSITY),
                 createInstitution("University of Mpumalanga", "UMP", Institution.InstitutionType.UNIVERSITY),
                 createInstitution("University of South Africa", "UNISA", Institution.InstitutionType.UNIVERSITY),
-                createInstitution("Vaal University of Technology", "VUT", Institution.InstitutionType.UNIVERSITY),
+                createInstitution("Vaal University of Technology", "VUT", Institution.InstitutionType.UNIVERSITY_OF_TECHNOLOGY),
                 createInstitution("University of Venda", "UNIVEN", Institution.InstitutionType.UNIVERSITY),
                 createInstitution("Central Applications Office", "CAO", Institution.InstitutionType.CAO)
         );
 
-        Set<String> existingCodes = institutionRepository.findAll().stream()
-                .map(Institution::getCode)
-                .collect(Collectors.toSet());
+        List<Institution> existingInstitutions = institutionRepository.findAll();
+        Map<String, Institution> existingByCode = existingInstitutions.stream()
+                .collect(Collectors.toMap(Institution::getCode, institution -> institution));
+        Set<String> existingCodes = existingByCode.keySet();
+        List<Institution> classificationUpdates = seeds.stream()
+                .filter(seed -> existingByCode.containsKey(seed.getCode()))
+                .filter(seed -> {
+                    Institution existing = existingByCode.get(seed.getCode());
+                    return Objects.equals(existing.getName(), seed.getName())
+                            && existing.getType() != seed.getType();
+                })
+                .map(seed -> {
+                    Institution existing = existingByCode.get(seed.getCode());
+                    existing.setType(seed.getType());
+                    return existing;
+                })
+                .toList();
+        if (!classificationUpdates.isEmpty()) {
+            institutionRepository.saveAll(classificationUpdates);
+        }
         List<Institution> missing = seeds.stream()
                 .filter(institution -> !existingCodes.contains(institution.getCode()))
                 .toList();

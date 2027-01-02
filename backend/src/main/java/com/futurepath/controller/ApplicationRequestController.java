@@ -50,7 +50,7 @@ public class ApplicationRequestController {
     public ResponseEntity<ApplicationRequestDTO> createRequest(
             @Valid @RequestBody ApplicationRequestDTO dto,
             @AuthenticationPrincipal AuthenticatedUser actor) {
-        accessControlService.requireStudentOwner(dto.getStudentId(), actor);
+        accessControlService.requireStudentRequestOwner(dto.getStudentId(), actor);
         ApplicationRequestDTO created = requestService.createRequest(dto);
         return new ResponseEntity<>(created, HttpStatus.CREATED);
     }

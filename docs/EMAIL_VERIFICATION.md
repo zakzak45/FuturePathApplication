@@ -11,6 +11,8 @@
 7. The backend locks the token row, checks it is unused and not expired, marks it used, sets `email_verified = true`, and removes the user's other tokens.
 8. The user can now sign in. Login returns `403 EMAIL_NOT_VERIFIED` for unverified accounts.
 
+In production, configure `FRONTEND_URL` on the backend deployment with the public HTTPS origin of the deployed frontend. The `prod` profile fails startup if this setting is missing, is not HTTPS, or points to localhost. After correcting the deployment setting, restart the backend and resend verification; links already delivered are not rewritten.
+
 ## Local development without SMTP
 
 For local development only, set `EMAIL_VERIFICATION_DEV_LINK_ENABLED=true` when email delivery is unavailable. Registration and resend responses then include a `developmentVerificationUrl`, which the login page displays as an activation link. The link is returned only when SMTP is not configured and the `prod`/`production` profile is not active; it is never logged. Keep this option disabled outside local development.

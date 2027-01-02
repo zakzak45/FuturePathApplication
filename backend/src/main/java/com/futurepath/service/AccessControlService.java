@@ -29,9 +29,19 @@ public class AccessControlService {
     }
 
     public void requireStudentOwner(Long studentId, AuthenticatedUser actor) {
+        requireStudentOwner(studentId, actor,
+                "You can only upload documents to your own student profile.");
+    }
+
+    public void requireStudentRequestOwner(Long studentId, AuthenticatedUser actor) {
+        requireStudentOwner(studentId, actor,
+                "You can only submit requests for your own student profile.");
+    }
+
+    private void requireStudentOwner(Long studentId, AuthenticatedUser actor, String message) {
         if (actor != null && actor.role() == User.UserRole.STUDENT && Objects.equals(actor.studentId(), studentId)) {
             return;
         }
-        throw new AccountAccessException("You can only upload documents to your own student profile.");
+        throw new AccountAccessException(message);
     }
 }
